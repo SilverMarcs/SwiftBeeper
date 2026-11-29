@@ -37,13 +37,9 @@ final class MessageSounds {
         enqueue(sentSound)
     }
 
-    func received(messageID: String, timestamp: Date? = nil, isMuted: Bool = false, isMention: Bool = false,
-                  fromForegroundNotification: Bool = false) {
-        // willPresent establishes foreground delivery even before scenePhase
-        // has caught up with activation.
-        if fromForegroundNotification { setAppActive(true) }
+    func received(messageID: String, timestamp: Date, isMuted: Bool, isMention: Bool) {
         guard messageID.hasPrefix("$"), handledIDs.insert(messageID).inserted,
-              let activeSince, timestamp.map({ $0 >= activeSince }) ?? true,
+              let activeSince, timestamp >= activeSince,
               notificationSoundsAllowed, !isMuted || isMention else { return }
         enqueue(receivedSound)
     }

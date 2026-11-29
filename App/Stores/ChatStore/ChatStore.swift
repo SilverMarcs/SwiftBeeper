@@ -455,8 +455,8 @@ final class ChatStore {
             removeChatLocally(chatID)
         case .messagesUpserted(let chatID, let incoming, let newMessageIDs):
             #if os(iOS)
-            // Only the visible conversation sounds here. Other chats use their
-            // foreground push, preserving notification eligibility and mentions.
+            // Only the visible conversation sounds. Other chats' foreground
+            // pushes show their banners quietly.
             if notificationService.isAppActive, syncStatus == .ok, visibleChatID == chatID {
                 for message in incoming where newMessageIDs.contains(message.id)
                     && !message.isSender && !message.isDeletedMessage && message.isNotice != true

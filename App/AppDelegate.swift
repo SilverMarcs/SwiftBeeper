@@ -54,32 +54,17 @@ final class AppDelegate: NSObject, PlatformApplicationDelegate, UNUserNotificati
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         let content = notification.request.content
-        // Capture the chat at arrival, before the settings lookup can suspend
-        // us while the reader navigates away or the app becomes inactive.
-        if await MainActor.run(body: { Self.shouldSuppress(content) }) { return [] }
-        #if os(iOS)
-        let settings = await center.notificationSettings()
-        let soundsAllowed = settings.authorizationStatus == .authorized && settings.soundSetting == .enabled
-        #endif
         return await MainActor.run {
-            // Also cover opening the notified chat during that lookup.
             if Self.shouldSuppress(content) { return [] }
             #if os(macOS)
             guard Self.notificationService?.isAppActive == true else { return [.banner, .sound] }
             #endif
             Self.notificationLogger.info("Foreground notification decision: present; has-visible-chat: \(Self.chatStore?.visibleChatID != nil), selected-chat-matches: \(Self.chatStore?.selectedChatID == content.chatID)")
             #if os(iOS)
-            if content.categoryIdentifier == NotificationCategory.message,
-               content.replyDraft == nil,
-               let messageID = content.userInfo["messageID"] as? String {
-                Self.notificationService?.messageSounds.notificationSoundsAllowed = soundsAllowed
-                Self.notificationService?.messageSounds.received(
-                    messageID: messageID,
-                    isMuted: Self.chatStore?.chat(byID: content.chatID)?.isMuted == true,
-                    isMention: content.userInfo["isMention"] as? Bool == true,
-                    fromForegroundNotification: true
-                )
-                // The conversation sound replaces the foreground alert sound.
+            // Only the open chat sounds, from its timeline. Other chats'
+            // messages, including the extension's uncategorized fallback,
+            // show their banner quietly.
+            if content.categoryIdentifier != NotificationCategory.reminder, content.replyDraft == nil {
                 return [.banner]
             }
             #endif
