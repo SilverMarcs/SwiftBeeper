@@ -42,6 +42,7 @@ struct TimelineItemRow: View {
             case .deliveryCaption(let indicator):
                 DeliveryCaptionView(indicator: indicator, chat: chat)
                     .opacity(hidesDeliveryCaption ? 0 : 1)
+                    .timestampReveal(nil, isOutgoing: true)
                     .timelineFocus(isIdle)
             case .seenCaption(let indicator):
                 DeliveryCaptionView(indicator: indicator, chat: chat, isOutgoing: false)

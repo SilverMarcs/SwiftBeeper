@@ -18,6 +18,7 @@ struct OutgoingTimelineEntryRow: View {
 
             OutgoingMessageRowView(entry: entry)
                 .timelineRowPadding(startsSenderRun: entry.startsSenderRun)
+                .timestampReveal(entry.message.createdAt, isOutgoing: true)
         }
     }
 }

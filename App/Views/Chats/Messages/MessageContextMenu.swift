@@ -16,12 +16,6 @@ struct MessageContextMenu: View {
     var showsQuickReactions = true
 
     var body: some View {
-        Section {
-            EmptyView()
-        } header: {
-            Text(message.timestampText)
-        }
-
         if showsQuickReactions {
             ControlGroup {
                 MessageQuickReactions(message: message, chat: chat)
@@ -55,10 +49,6 @@ struct MessageContextMenu: View {
                     Task { await chatStore.setBookmarked(message, !isBookmarked) }
                 }
             }
-        } header: {
-            #if !os(macOS)
-            Text(message.timestampText)
-            #endif
         }
 
         if !galleryMessages.isEmpty {

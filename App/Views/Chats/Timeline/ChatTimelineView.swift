@@ -253,6 +253,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     }
                     #endif
+                    .revealsTimestampsOnSwipe(isEnabled: focusedRowID == nil)
                 }
                 .scrollDisabled(focusedRowID != nil)
                 .timelineSwipeActionsContainer()

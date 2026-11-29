@@ -162,14 +162,6 @@ struct Message: Identifiable, Codable, Equatable, Sendable {
         return displayText
     }
 
-    var timestampText: String {
-        let calendar = Calendar.app
-        if calendar.component(.year, from: timestamp) == calendar.component(.year, from: .now) {
-            return timestamp.formatted(.dateTime.month(.abbreviated).day().hour().minute())
-        }
-        return timestamp.formatted(date: .abbreviated, time: .shortened)
-    }
-
     /// Reactions grouped by key: the most reacted first, ties in the order
     /// they were first reacted with, and the ones Relay can't draw last, in
     /// one group. Empty when there are none.

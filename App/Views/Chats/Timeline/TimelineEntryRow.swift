@@ -42,6 +42,7 @@ struct TimelineEntryRow: View {
                 .timelineFocus(isIdle || isFocusedRow)
                 .quotedFocusHandoff(quotedFocusRole.message)
                 .timelineRowPadding(startsSenderRun: entry.startsSenderRun)
+                .timestampReveal(entry.message.timestamp, isOutgoing: entry.message.isSender)
                 // The swipe actions below take taps across the row's whole
                 // width, so the focused row returns to the timeline from the
                 // space beside its bubbles itself. VoiceOver has the
