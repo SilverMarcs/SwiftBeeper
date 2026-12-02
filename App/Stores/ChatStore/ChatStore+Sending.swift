@@ -92,7 +92,12 @@ extension ChatStore {
     private func startSending(_ outgoing: OutgoingMessage) {
         outgoingSendTasks[outgoing.id]?.cancel()
         outgoingSendTasks[outgoing.id] = Task { [weak self] in
+            // Holding the store for the whole send, image preparation and
+            // the gaps between its commands included, lets leaving the app
+            // mid-send wait for all of it.
+            await MatrixRuntime.shared.hold()
             await self?.transmit(outgoing)
+            await MatrixRuntime.shared.release()
         }
     }
 
@@ -106,7 +111,6 @@ extension ChatStore {
         let attachments: [PendingAttachment?] = outgoing.attachments.isEmpty ? [nil] : outgoing.attachments
         do {
             var sendsTextSeparately = false
-            var lastPendingMessageID: String?
             for (index, attachment) in attachments.enumerated() {
                 let isFirst = index == 0
                 let attachmentInput = try await uploadAttachment(attachment, for: outgoing.id)
@@ -124,7 +128,6 @@ extension ChatStore {
                     sendsTextSeparately = true
                     updateOutgoingMessage(outgoing.id) { $0.sendsTextSeparately = true }
                 }
-                lastPendingMessageID = response.pendingMessageID
                 recordPendingMessageID(response.pendingMessageID, for: outgoing.id)
             }
             if sendsTextSeparately {
@@ -133,8 +136,7 @@ extension ChatStore {
                     text: outgoing.text,
                     threadRootID: outgoing.threadRootID,
                     alsoSendToChat: outgoing.alsoSendToChat,
-                    mentions: outgoing.mentions,
-                    afterPendingMessageID: lastPendingMessageID
+                    mentions: outgoing.mentions
                 )
                 recordPendingMessageID(response.pendingMessageID, for: outgoing.id)
             }

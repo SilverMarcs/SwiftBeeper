@@ -8,7 +8,6 @@ import (
 	"log"
 	"slices"
 	"strings"
-	"time"
 
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
@@ -33,10 +32,12 @@ func messageTarget(chatID, messageID string) (id.RoomID, id.EventID, error) {
 	return id.RoomID(chatID), id.EventID(messageID), nil
 }
 
-// sendMessage sends optimistically, returning the local echo's ID. With
-// waitUntilSent it returns once the server has the message, for the share
-// extension, which closes as soon as this returns.
-func (s *Dispatcher) sendMessage(ctx context.Context, input json.RawMessage, waitUntilSent bool) (any, error) {
+// sendMessage returns once the server has the message. The command running
+// until then keeps the iOS app awake, with its store open, when it goes to
+// the background mid-send, and a failure reaches the caller's outbox. A
+// share also sends a caption the bridge refuses, since the extension closes
+// as soon as this returns.
+func (s *Dispatcher) sendMessage(ctx context.Context, input json.RawMessage, isShare bool) (any, error) {
 	var req struct {
 		ChatID string `json:"chatID"`
 		wire.SendMessageInput
@@ -80,11 +81,6 @@ func (s *Dispatcher) sendMessage(ctx context.Context, input json.RawMessage, wai
 	if captionRejected {
 		text = ""
 	}
-	if after := strings.TrimSpace(req.AfterPendingMessageID); after != "" {
-		if err = s.waitForEarlierSend(ctx, after); err != nil {
-			return nil, err
-		}
-	}
 	threadRoot := id.EventID(strings.TrimSpace(req.ThreadRootID))
 	relatesTo, err := s.outgoingRelation(ctx, roomID, id.EventID(strings.TrimSpace(req.ReplyToMessageID)), threadRoot)
 	if err != nil {
@@ -101,32 +97,31 @@ func (s *Dispatcher) sendMessage(ctx context.Context, input json.RawMessage, wai
 	if err != nil {
 		return nil, fmt.Errorf("failed to send message: %w", err)
 	}
-	if waitUntilSent {
-		if err = s.sends.wait(ctx, cli, dbEvent); err != nil {
+	// The SDK answers some input, like a single leading slash, with a
+	// local-only notice instead of sending it.
+	if dbEvent.TransactionID == "" && dbEvent.LocalContent != nil && dbEvent.LocalContent.SanitizedHTML != "" {
+		return nil, errors.New(dbEvent.LocalContent.SanitizedHTML)
+	}
+	if err = s.sends.wait(ctx, cli, dbEvent); err != nil {
+		return nil, err
+	}
+	// A share is a single call, so its text follows here.
+	if isShare && captionRejected {
+		if err = s.sendTextAfterMedia(ctx, roomID, caption, threadRoot, extra); err != nil {
 			return nil, err
 		}
-		// A share is a single call, so its text follows here.
-		if captionRejected {
-			if err = s.sendTextAfterMedia(ctx, roomID, caption, threadRoot, extra); err != nil {
-				return nil, err
-			}
-			captionRejected = false
-		}
+		captionRejected = false
 	}
-	// The event now holds the uploaded media's URL, and the SDK retries from
-	// that, never from the staged file. A share that failed to send keeps its
-	// file for the extension's retry; stale ones are pruned later.
+	// The sent event holds the uploaded media's URL, so the staged file
+	// becomes its cached copy. A send that failed keeps its file for a
+	// retry; stale ones are pruned later.
 	if base != nil {
 		s.adoptSentUpload(upload, base)
 	}
 	s.clearUnreadMarkerAfterSend(ctx, roomID)
-	pendingMessageID := dbEvent.TransactionID
-	if pendingMessageID == "" {
-		pendingMessageID = string(dbEvent.ID)
-	}
 	return wire.SendMessageOutput{
 		ChatID:           chatID,
-		PendingMessageID: pendingMessageID,
+		PendingMessageID: dbEvent.TransactionID,
 		CaptionRejected:  captionRejected,
 	}, nil
 }
@@ -154,18 +149,8 @@ func (s *Dispatcher) rejectsCaption(ctx context.Context, roomID id.RoomID, media
 	return ok && feature != nil && feature.Caption.Reject()
 }
 
-// waitForEarlierSend returns once the message with this transaction ID has
-// reached the server. The SDK sends each message in its own goroutine, so
-// without waiting, a message could overtake the one queued just before it.
-func (s *Dispatcher) waitForEarlierSend(ctx context.Context, transactionID string) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	return s.sends.wait(ctx, s.rt.Client(), &database.Event{TransactionID: transactionID})
-}
-
 // NotificationReply sends a reply from a notification and waits for the
-// server to accept it, because Apple suspends the app again right after. The
-// composer's sends stay optimistic instead.
+// server to accept it, because Apple suspends the app again right after.
 func (s *Dispatcher) NotificationReply(ctx context.Context, roomID id.RoomID, eventID id.EventID, text string) (any, error) {
 	if err := s.requireLoggedInSession(); err != nil {
 		return nil, err

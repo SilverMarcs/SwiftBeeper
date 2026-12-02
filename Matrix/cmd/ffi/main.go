@@ -112,7 +112,8 @@ func RelayCoreCommand(handle C.RelayCoreHandle, input *C.char) *C.char {
 		return errorResult("Invalid local command")
 	}
 	timeout := 20 * time.Second
-	if command.Action == "login-custom" || command.Action == "verify" || command.Action == "share-message" {
+	if command.Action == "login-custom" || command.Action == "verify" || command.Action == "share-message" ||
+		command.Action == "send-message" {
 		timeout = 2 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

@@ -313,9 +313,6 @@ type SendMessageInput struct {
 	ThreadRootID string `json:"threadRootID"`
 	// AlsoSendToChat shows a thread reply in the main timeline too.
 	AlsoSendToChat bool `json:"alsoSendToChat"`
-	// AfterPendingMessageID holds this message until that earlier one in the
-	// same send has reached the server, so the network receives them in order.
-	AfterPendingMessageID string `json:"afterPendingMessageID,omitempty"`
 }
 
 // ComposerMention identifies an explicitly selected span, in UTF-16 units.

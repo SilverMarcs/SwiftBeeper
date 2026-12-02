@@ -105,6 +105,18 @@ actor MatrixRuntime {
         _ = try? await command("opened-room", ["roomID": openedRoomID])
     }
 
+    /// Keeps the store open, as a running command does, until `release()`,
+    /// for work that spans several commands, like a send's upload and
+    /// messages. Going to the background waits for it.
+    func hold() {
+        runningCommands += 1
+    }
+
+    func release() {
+        runningCommands -= 1
+        closeIfIdle()
+    }
+
     /// Whether the store stays open between commands. The iOS app closes it in
     /// the background, where an open database in the app group gets the app
     /// terminated, and where the share extension may want it.
