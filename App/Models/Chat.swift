@@ -70,6 +70,11 @@ struct Chat: Identifiable, Codable, Equatable, Sendable {
     var lastActivity: Date?
     var lastReadMessageSortKey: String?
     var imgURL: String?
+    /// The room's bridge refuses edits, as some LinkedIn conversations do.
+    var noMessageEdits: Bool?
+    /// Seconds after sending that the room's bridge still accepts an edit,
+    /// such as 900 on WhatsApp. Nil means no limit.
+    var messageEditMaxAge: TimeInterval?
 
     var isSingleChat: Bool { type == .single }
     var isGroupChat: Bool { type == .group }

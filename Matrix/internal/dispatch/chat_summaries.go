@@ -40,6 +40,8 @@ type chatSummary struct {
 	preview        *database.Event
 	// Profiles by user ID: the sampled members, then the preview's sender.
 	profiles map[string]wire.User
+	// features is what the room's bridge declares; nil when it declares none.
+	features *event.RoomFeatures
 }
 
 // loadRoomPage returns the next rooms in sidebar order after position.
@@ -82,7 +84,8 @@ func (s *Dispatcher) loadChatSummaries(ctx context.Context, rooms []*database.Ro
 }
 
 // loadChatMemberSummaries is loadChatSummaries without previews: member
-// samples and counts, and each room's account in lookup.roomAccounts.
+// samples and counts, bridge features, and each room's account in
+// lookup.roomAccounts.
 func (s *Dispatcher) loadChatMemberSummaries(ctx context.Context, rooms []*database.Room, limit int, lookup *accountLookup) (map[id.RoomID]*chatSummary, error) {
 	result := make(map[id.RoomID]*chatSummary, len(rooms))
 	if len(rooms) == 0 {
@@ -164,6 +167,13 @@ func (s *Dispatcher) loadChatMemberSummaries(ctx context.Context, rooms []*datab
 	}
 	for _, room := range rooms {
 		lookup.roomAccounts[room.ID] = inferAccountForRoom(room.ID, result[room.ID].accountMembers, bridges[room.ID], lookup)
+	}
+	features, err := s.loadRoomFeatures(ctx, roomArgs)
+	if err != nil {
+		return nil, err
+	}
+	for roomID, declared := range features {
+		result[roomID].features = declared
 	}
 	return result, nil
 }

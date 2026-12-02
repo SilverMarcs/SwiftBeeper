@@ -150,15 +150,7 @@ func (s *Dispatcher) sendTextAfterMedia(ctx context.Context, roomID id.RoomID, t
 // kind of media, as Instagram does. Rooms without declared features accept
 // them.
 func (s *Dispatcher) rejectsCaption(ctx context.Context, roomID id.RoomID, media *event.MessageEventContent) bool {
-	state, err := s.rt.Client().DB.CurrentState.Get(ctx, roomID, event.StateBeeperRoomFeatures, "")
-	if err != nil || state == nil {
-		return false
-	}
-	var features event.RoomFeatures
-	if json.Unmarshal(state.GetContent(), &features) != nil {
-		return false
-	}
-	feature, ok := features.File[media.GetCapMsgType()]
+	feature, ok := s.roomFeatures(ctx, roomID).File[media.GetCapMsgType()]
 	return ok && feature != nil && feature.Caption.Reject()
 }
 

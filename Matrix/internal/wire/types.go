@@ -44,7 +44,6 @@ type Workspace struct {
 }
 
 type AccountCapabilities struct {
-	UnlimitedMessageEdits bool `json:"unlimitedMessageEdits"`
 	// Threads means replies go into threads, as on Slack, which has no
 	// quoted replies.
 	Threads bool `json:"threads"`
@@ -228,6 +227,13 @@ type Chat struct {
 	// Whether an unread message highlights the user, which is how push rules
 	// mark a mention of them.
 	HasUnreadMention bool `json:"hasUnreadMention"`
+	// NoMessageEdits is set when the room's bridge refuses edits, as some
+	// LinkedIn conversations do.
+	NoMessageEdits bool `json:"noMessageEdits,omitempty"`
+	// MessageEditMaxAge is how many seconds after sending the room's bridge
+	// still accepts an edit, such as 900 on WhatsApp. Zero means no limit,
+	// as on Discord and in rooms without a bridge.
+	MessageEditMaxAge int64 `json:"messageEditMaxAge,omitempty"`
 }
 
 type ListChatsOutput struct {

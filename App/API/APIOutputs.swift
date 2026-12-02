@@ -49,7 +49,6 @@ struct Account: Decodable, Identifiable, Equatable {
 }
 
 struct AccountCapabilities: Decodable, Equatable {
-    let unlimitedMessageEdits: Bool
     /// Replies go into threads, as on Slack, which has no quoted replies.
     let threads: Bool?
 }

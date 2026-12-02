@@ -191,14 +191,12 @@ extension ChatStore {
 
     // MARK: - Edits
 
-    /// Own messages are editable for 15 minutes, or indefinitely on networks
-    /// that allow it.
+    /// Own messages are editable for as long as the chat's bridge accepts
+    /// edits, which differs by network and sometimes by chat.
     func canEdit(_ message: Message, in chat: Chat) -> Bool {
-        guard !message.isDeletedMessage, message.isSender else { return false }
-        if capabilities(of: chat)?.unlimitedMessageEdits == true {
-            return true
-        }
-        return Date.now.timeIntervalSince(message.timestamp) <= 15 * 60
+        guard !message.isDeletedMessage, message.isSender, chat.noMessageEdits != true else { return false }
+        guard let maxAge = chat.messageEditMaxAge else { return true }
+        return Date.now.timeIntervalSince(message.timestamp) <= maxAge
     }
 
     /// Whether replying opens the message's thread instead of quoting it.

@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"go.mau.fi/gomuks/pkg/hicli/database"
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"relay/core/internal/wire"
@@ -167,15 +166,4 @@ func (s *Dispatcher) chatRoom(ctx context.Context, roomID id.RoomID) (*database.
 		return nil, errors.New("Chat not found")
 	}
 	return room, nil
-}
-
-// roomFeatures reads the features the room's bridge declares; rooms without
-// a bridge declare none.
-func (s *Dispatcher) roomFeatures(ctx context.Context, roomID id.RoomID) event.RoomFeatures {
-	var features event.RoomFeatures
-	state, err := s.rt.Client().DB.CurrentState.Get(ctx, roomID, event.StateBeeperRoomFeatures, "")
-	if err == nil && state != nil {
-		_ = json.Unmarshal(state.GetContent(), &features)
-	}
-	return features
 }

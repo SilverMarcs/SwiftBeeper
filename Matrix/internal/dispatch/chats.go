@@ -227,6 +227,12 @@ func (s *Dispatcher) mapRoomToChat(room *database.Room, summary *chatSummary, lo
 		IsMarkedUnread:         state.IsMarkedUnread,
 		LastReadMessageSortKey: lastReadSortKey,
 	}
+	// Bridges ignore edits unless the room supports them, and fail those of
+	// messages older than edit_max_age. Rooms without features take any edit.
+	if features := summary.features; features != nil {
+		chat.NoMessageEdits = !features.Edit.Partial()
+		chat.MessageEditMaxAge = int64(features.EditMaxAge.Get().Seconds())
+	}
 	if room.Avatar != nil {
 		if avatarURL := room.Avatar.String(); avatarURL != "" && avatarURL != "mxc://" {
 			chat.ImgURL = avatarURL
