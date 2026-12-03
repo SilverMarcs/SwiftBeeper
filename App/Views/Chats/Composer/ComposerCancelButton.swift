@@ -12,7 +12,13 @@ struct ComposerCancelButton: View {
             input.cancelAction(in: composer)
         }
         // Red, as leaving an edit discards its changes.
+        #if os(macOS)
+        // In a macOS toolbar, bordered prominent takes the toolbar's own
+        // circle; glass prominent draws a wider capsule of its own.
+        .buttonStyle(.borderedProminent)
+        #else
         .buttonStyle(.glassProminent)
+        #endif
         .tint(.red)
         .keyboardShortcut(.cancelAction)
     }
