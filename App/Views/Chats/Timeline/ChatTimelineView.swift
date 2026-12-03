@@ -30,6 +30,10 @@ struct ChatTimelineView<Source: TimelineSource>: View {
     #if os(iOS)
     /// Keeps the reader's row in place when older pages land above it.
     @State private var scrollAnchor = TimelineScrollAnchor()
+    #else
+    @State private var endCheck = TimelineEndCheck()
+    /// Replaced to lay the lazy stack out afresh; see `TimelineEndCheck`.
+    @State private var stackID = 0
     #endif
     /// Where rows sit, for the quoted messages a tapped quote moves up.
     @State private var rowFrames = TimelineRowFrames()
@@ -194,7 +198,13 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                                         chatStore.mentionNavigation.didSee(rowID)
                                     }
                                 }
+                                #if os(macOS)
+                                .onAppear { endCheck.laidOut.insert(item.id) }
+                                #endif
                                 .onDisappear {
+                                    #if os(macOS)
+                                    endCheck.laidOut.remove(item.id)
+                                    #endif
                                     guard let rowID = item.scrollTargetID else { return }
                                     #if os(iOS)
                                     scrollAnchor.update(rowID, frame: nil)
@@ -217,6 +227,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                         }
                         #if os(macOS)
                         .scrollTargetLayout()
+                        .id(stackID)
                         #endif
                         .animation(
                             reduceMotion ? nil : .easeInOut(duration: ChatVisualStyle.typingBubbleExpansionDuration),
@@ -278,6 +289,11 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 }
                 .onScrollPhaseChange { _, phase in
                     restingPosition.isScrolling = phase != .idle
+                    #if os(macOS)
+                    if phase == .tracking || phase == .interacting || phase == .decelerating {
+                        endCheck.cancel()
+                    }
+                    #endif
                 }
                 .onAppear {
                     // A viewport rebuilt mid-scroll never reports landing.
@@ -287,7 +303,21 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     guard source.hasLoadedTimeline, !source.hasMoreNewerTimeline,
                           source.messageRevealRequest == nil else { return }
                     scrollToLatest(with: proxy, animated: false)
+                    #if os(macOS)
+                    endCheck.hasRebuilt = false
+                    checkEnd(lastRowID: timelineItems.last?.id, focusedRowID: focusedRowID, with: proxy)
+                    #endif
                 }
+                #if os(macOS)
+                // A jump to the end is checked once the timeline stops moving.
+                .onScrollGeometryChange(for: CGSize.self) { geometry in
+                    CGSize(width: geometry.contentOffset.y, height: geometry.contentSize.height)
+                } action: { _, _ in
+                    guard endCheck.isArmed else { return }
+                    checkEnd(lastRowID: timelineItems.last?.id, focusedRowID: focusedRowID, with: proxy)
+                }
+                .onDisappear { endCheck.cancel() }
+                #endif
                 // Rebuilt when the first page arrives, so a chat opened
                 // before its messages lands at their end like one opened
                 // after them.
@@ -717,6 +747,9 @@ struct ChatTimelineView<Source: TimelineSource>: View {
         latestScrollGeneration += 1
         let generation = latestScrollGeneration
         isScrollingToLatest = true
+        #if os(macOS)
+        if !animated, !restingPosition.contentFits { endCheck.isArmed = true }
+        #endif
         withAnimation(reduceMotion || !animated ? nil : animation ?? .easeOut(duration: 0.25)) {
             scrollToBottom(of: bottomAnchorID, with: proxy)
         } completion: {
@@ -724,6 +757,25 @@ struct ChatTimelineView<Source: TimelineSource>: View {
             isScrollingToLatest = false
         }
     }
+
+    #if os(macOS)
+    /// Lays the lazy stack out afresh when a jump to the end, once the
+    /// timeline stops moving, left its last row out; see `TimelineEndCheck`.
+    private func checkEnd(lastRowID: String?, focusedRowID: String?, with proxy: TimelineScrollProxy) {
+        endCheck.pending?.cancel()
+        endCheck.pending = Task {
+            guard (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+            endCheck.isArmed = false
+            guard let lastRowID, !endCheck.laidOut.contains(lastRowID), !endCheck.hasRebuilt,
+                  !restingPosition.contentFits, !restingPosition.isScrolling, isNearBottom,
+                  focusedRowID == nil, source.messageRevealRequest == nil,
+                  inputManager.sendAnimator.flights.isEmpty else { return }
+            endCheck.hasRebuilt = true
+            stackID += 1
+            DispatchQueue.main.async { scrollToLatest(with: proxy, animated: false) }
+        }
+    }
+    #endif
 
     /// Puts the row's bottom edge at the bottom of the view. Content that
     /// fits in the view stays at its top instead, where every row shows:
