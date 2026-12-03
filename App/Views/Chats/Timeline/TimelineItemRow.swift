@@ -47,14 +47,22 @@ struct TimelineItemRow: View {
             case .seenCaption(let indicator):
                 DeliveryCaptionView(indicator: indicator, chat: chat, isOutgoing: false)
                     .timelineFocus(isIdle)
-            case .typing(let bubble, let isFirstInGroup, let joinsAbove):
+            case .typing(let bubble, let isFirstInGroup, let joinsAbove, let isLeaving):
                 TypingIndicatorView(participant: bubble.participant, chat: chat, isFirstInGroup: isFirstInGroup)
                     .environment(\.messageBubbleJoins, joinsAbove ? .above : [])
                     .timelineFocus(isIdle)
                     .timelineRowPadding(startsSenderRun: isFirstInGroup)
+                    .opacity(isLeaving ? 0 : 1)
+                    .modifier(TypingRowCollapse(isCollapsed: isLeaving))
                     .transition(.opacity)
             }
         }
+        // A message taking over the typing row grows out of its bubble. Only
+        // this row animates; the rest of the timeline stays put.
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: ChatVisualStyle.typingBubbleExpansionDuration),
+            value: item.isTyping
+        )
         .environment(\.typingBubbleNamespace, item.hasTypingIdentity && !reduceMotion ? bubbleNamespace : nil)
         .environment(\.revealsTypingBubbleContent, hasShownTyping && !reduceMotion)
         .onAppear {

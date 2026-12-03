@@ -4,6 +4,8 @@ import SwiftUI
 enum ChatVisualStyle {
     /// Duration of the incoming bubble's expansion.
     static let typingBubbleExpansionDuration = 0.35
+    /// How long a typing row that ends with no message takes to close up.
+    static let typingRowCollapseDuration = 0.25
 
     /// How a tapped quote's messages move between their rows and the chain
     /// above the reply, and the timeline recedes around them. Reduce Motion

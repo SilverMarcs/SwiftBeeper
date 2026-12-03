@@ -14,6 +14,10 @@ struct ChatTimelineView<Source: TimelineSource>: View {
     @State private var firstUnreadID: String?
     @State private var incomingMessageIDs: Set<Message.ID> = []
     @State private var isNearBottom = true
+    /// The newest typing bubble shown. Once typing stops with no message
+    /// taking its row, it stays while the row closes up, so the rows above
+    /// slide down into its space.
+    @State private var lastTyping: TypingBubble?
     /// Bumped by each scroll to the newest row; its completion only clears
     /// `isScrollingToLatest` when no newer scroll started meanwhile.
     @State private var latestScrollGeneration = 0
@@ -63,6 +67,11 @@ struct ChatTimelineView<Source: TimelineSource>: View {
             let unreadID = firstUnreadID ?? source.messageRevealRequest.flatMap { $0.alignsTop ? $0.messageID : nil }
             let outgoingMessages = source.timelineOutgoingMessages
             let typingBubble = source.typingBubble
+            // Read here rather than set as typing stops, which would leave the
+            // row out for a frame and jump the timeline.
+            let leavingTyping = typingBubble == nil
+                ? lastTyping.flatMap { source.typingMessageRowIDs.values.contains($0.id) ? nil : $0 }
+                : nil
             // A large group's receipts say too little to show: its captions
             // fall back to whether the newest message was sent, as Slack's do.
             let showsReadReceipts = chatStore.account(forAccountID: chat.accountID)?.showsReadReceipts == true
@@ -101,7 +110,8 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     ? confirmedCaption.map { TimelineEntry.rowID(for: $0.messageID, in: timelineEntries) }
                     : nil,
                 seenCaption: seenCaption,
-                typing: source.hasLoadedTimeline ? typingBubble : nil,
+                typing: source.hasLoadedTimeline ? typingBubble ?? leavingTyping : nil,
+                typingIsLeaving: typingBubble == nil,
                 messageRowIDs: source.typingMessageRowIDs
             )
             let activeComposerMessageID = composer.activeMessage?.id
@@ -229,10 +239,6 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                         .scrollTargetLayout()
                         .id(stackID)
                         #endif
-                        .animation(
-                            reduceMotion ? nil : .easeInOut(duration: ChatVisualStyle.typingBubbleExpansionDuration),
-                            value: typingBubble?.id
-                        )
                     }
                     // Where a quoted message's copy finds the row it moves
                     // from, however the timeline scrolls meanwhile.
@@ -450,8 +456,28 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     guard newValue != nil, isFollowingLatest else { return }
                     scrollToLatest(with: proxy)
                 }
+                .onChange(of: typingBubble, initial: true) { _, newValue in
+                    if let newValue { lastTyping = newValue }
+                }
+                .task(id: leavingTyping?.id) {
+                    guard leavingTyping != nil else { return }
+                    do {
+                        try await Task.sleep(for: .seconds(ChatVisualStyle.typingRowCollapseDuration + 0.05))
+                    } catch {
+                        return
+                    }
+                    lastTyping = nil
+                    // The closed row is gone; keep the end where it is.
+                    guard isFollowingLatest else { return }
+                    scrollToLatest(with: proxy, animated: false)
+                }
+                // A message arriving meanwhile goes below where the row was.
+                .onChange(of: messages.last?.id) {
+                    if source.typingBubble == nil { lastTyping = nil }
+                }
                 .onChange(of: target, initial: true) { _, _ in
                     incomingMessageIDs = []
+                    lastTyping = nil
                     quotedFocus = nil
                     revealedQuotedChainKey = nil
                     rowFrames.reset()

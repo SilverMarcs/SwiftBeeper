@@ -41,6 +41,28 @@ final class TimelineLabSource: TimelineSource {
         nextSortKey += 1
     }
 
+    /// The other participant starting to type.
+    func startTyping() {
+        typingBubble = TypingBubble(participant: ChatParticipant(
+            id: "@them:lab", username: nil, fullName: "Them", imgURL: nil, isSelf: nil
+        ))
+    }
+
+    /// Their typing stopping without a message, as when it expires.
+    func stopTyping() {
+        typingBubble = nil
+    }
+
+    /// Their message arriving and taking over the typing row, as
+    /// `ChatStore.handoffTyping` does.
+    func receiveFromTyping(words: Int) {
+        let message = TimelineLabFixture.message(index: nextSortKey, chatID: chat.id, isSender: false, words: words)
+        nextSortKey += 1
+        if let typingBubble { typingMessageRowIDs[message.id] = typingBubble.id }
+        typingBubble = nil
+        messages.append(message)
+    }
+
     /// Sending as `InputManager` does: an optimistic row first, replaced by
     /// the confirmed message once the core echoes it.
     func send(_ text: String) {
@@ -63,8 +85,8 @@ final class TimelineLabSource: TimelineSource {
     var composerTarget: ComposerTarget? { ComposerTarget(chatID: chat.id) }
     var timelineMessages: [Message] { messages }
     var timelineOutgoingMessages: [OutgoingMessage] { outgoing }
-    var typingBubble: TypingBubble? { nil }
-    var typingMessageRowIDs: [Message.ID: String] { [:] }
+    var typingBubble: TypingBubble?
+    var typingMessageRowIDs: [Message.ID: String] = [:]
     var quotedMessages: [Message.ID: Message] { [:] }
     var readReceipts: [ReadReceipt] { [] }
     var showsUnreadDivider: Bool { false }

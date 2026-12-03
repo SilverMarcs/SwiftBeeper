@@ -10,8 +10,9 @@ enum TimelineItem: Identifiable {
     /// In a group, who has seen the newest message when someone else sent it.
     case seenCaption(DeliveryIndicator)
     /// `joinsAbove`: whether the bubble carries on the newest row's, as the
-    /// message it turns into will.
-    case typing(TypingBubble, isFirstInGroup: Bool, joinsAbove: Bool)
+    /// message it turns into will. `isLeaving`: typing stopped with no
+    /// message, and the row is closing up before it goes.
+    case typing(TypingBubble, isFirstInGroup: Bool, joinsAbove: Bool, isLeaving: Bool)
 
     var id: String {
         switch self {
@@ -21,7 +22,7 @@ enum TimelineItem: Identifiable {
         // the last in place, even across an optimistic row's confirmation.
         case .deliveryCaption: "delivery-caption"
         case .seenCaption: "seen-caption"
-        case .typing(let bubble, _, _): bubble.id
+        case .typing(let bubble, _, _, _): bubble.id
         }
     }
 
@@ -42,6 +43,10 @@ enum TimelineItem: Identifiable {
         }
     }
 
+    var isTyping: Bool {
+        if case .typing = self { true } else { false }
+    }
+
     var hasTypingIdentity: Bool {
         switch self {
         case .message(let entry, let rowID): rowID != entry.id
@@ -57,6 +62,7 @@ enum TimelineItem: Identifiable {
         deliveryCaptionRowID: Message.ID?,
         seenCaption: DeliveryIndicator?,
         typing: TypingBubble?,
+        typingIsLeaving: Bool,
         messageRowIDs: [Message.ID: String]
     ) -> [TimelineItem] {
         var items = messages.map { entry in
@@ -77,7 +83,7 @@ enum TimelineItem: Identifiable {
         if let typing {
             let isFirstInGroup = !outgoing.isEmpty || messages.last?.message.senderID != typing.participant.id
             let joinsAbove = !isFirstInGroup && messages.last?.bubbleJoins.contains(.below) == true
-            items.append(.typing(typing, isFirstInGroup: isFirstInGroup, joinsAbove: joinsAbove))
+            items.append(.typing(typing, isFirstInGroup: isFirstInGroup, joinsAbove: joinsAbove, isLeaving: typingIsLeaving))
         }
         return items
     }

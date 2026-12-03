@@ -23,13 +23,36 @@ enum TimelineLabProbe {
     private static var environment: [String: String] { ProcessInfo.processInfo.environment }
 
     static func run() async {
-        guard let cycles = Int(environment["RELAY_TIMELINE_LAB_CYCLES"] ?? "") else { return }
+        guard let cycles = Int(environment["RELAY_TIMELINE_LAB_CYCLES"] ?? "") ?? (environment["RELAY_TIMELINE_LAB_TYPING"] != nil ? 0 : nil) else { return }
         useSoftwareKeyboard()
         var generator = TimelineLabRandom(seed: UInt64(environment["RELAY_TIMELINE_LAB_SEED"] ?? "") ?? 7)
         let controller = TimelineLabController.shared
         let fixtures = environment["RELAY_TIMELINE_LAB_FIXTURES"]?.split(separator: ",").compactMap { TimelineLabFixture(rawValue: String($0)) }
             ?? TimelineLabFixture.allCases
         try? await Task.sleep(for: .seconds(1.5))
+        // RELAY_TIMELINE_LAB_TYPING=1: typing starts and stops, then starts
+        // and hands its row to a message, with pauses to record the screen.
+        if environment["RELAY_TIMELINE_LAB_TYPING"] != nil {
+            let source = controller.open(fixtures[0])
+            try? await Task.sleep(for: .seconds(3))
+            GeometryTracker.shared.start(label: "typing", until: CACurrentMediaTime() + 25)
+            for round in 0..<2 {
+                log("TYPING start \(round)")
+                source.startTyping()
+                try? await Task.sleep(for: .seconds(2.5))
+                log("TYPING stop \(round)")
+                source.stopTyping()
+                try? await Task.sleep(for: .seconds(2.5))
+                log("TYPING start-handoff \(round)")
+                source.startTyping()
+                try? await Task.sleep(for: .seconds(2.5))
+                log("TYPING handoff \(round)")
+                source.receiveFromTyping(words: 8)
+                try? await Task.sleep(for: .seconds(2.5))
+            }
+            log("DONE")
+            exit(0)
+        }
         // RELAY_TIMELINE_LAB_HOLD=<s>: each chat holds still this long after
         // opening and again with the keyboard up, announced by a HOLD line,
         // so a screenshot can be taken from outside the app.
