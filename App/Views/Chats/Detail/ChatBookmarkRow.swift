@@ -31,7 +31,7 @@ struct ChatBookmarkRow: View {
                 .lineLimit(3)
             }
 
-            if let thumbnail {
+            if let thumbnail = message.attachments?.first?.previewThumbnail {
                 ChatMediaThumbnail(source: thumbnail.source, placeholderSymbol: thumbnail.symbol)
                     .frame(width: 44, height: 44)
                     .clipShape(.rect(cornerRadius: 6))
@@ -39,15 +39,5 @@ struct ChatBookmarkRow: View {
         }
         .padding(.vertical, 2)
         .contentShape(.rect)
-    }
-
-    /// The first photo's image or video's poster frame.
-    private var thumbnail: (source: String?, symbol: String)? {
-        guard let attachment = message.attachments?.first else { return nil }
-        switch attachment.type {
-        case .image: return (attachment.resolvedURL, "photo")
-        case .video, .reel: return (attachment.posterImg, "video")
-        default: return nil
-        }
     }
 }

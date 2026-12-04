@@ -13,7 +13,7 @@ struct ShareComposer: View {
                 TextField("Add a message", text: $model.text, axis: .vertical)
                     .lineLimit(1...4)
                     .textFieldStyle(.plain)
-                ShareSendButton(model: model)
+                ChatPickerSendButton(isSending: model.isSending, canSend: model.canSend, send: model.send)
             }
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)
@@ -21,7 +21,5 @@ struct ShareComposer: View {
                     .foregroundStyle(.red)
             }
         }
-        .padding()
-        .background(.bar)
     }
 }

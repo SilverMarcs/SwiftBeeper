@@ -1,13 +1,13 @@
 import SwiftUI
 
-struct ShareChatRow: View {
-    let model: ShareModel
-    let chat: ShareChat
+struct ChatPickerRow: View {
+    let picker: ChatPickerModel
+    let chat: PickerChat
     let isSelected: Bool
 
     var body: some View {
         HStack {
-            ShareChatAvatar(model: model, chat: chat)
+            ChatPickerAvatar(picker: picker, chat: chat)
             Text(chat.displayTitle)
                 .lineLimit(1)
             Spacer()

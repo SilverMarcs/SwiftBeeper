@@ -1,6 +1,6 @@
 import Foundation
 
-struct ShareChatParticipant: Hashable, Decodable {
+struct PickerChatParticipant: Hashable, Decodable {
     let id: String
     let fullName: String?
     let username: String?

@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// The chat's photo, or its initials while that loads or when there is none.
-struct ShareChatAvatar: View {
-    let model: ShareModel
-    let chat: ShareChat
+struct ChatPickerAvatar: View {
+    let picker: ChatPickerModel
+    let chat: PickerChat
     @State private var image: CGImage?
 
     /// The avatar's diameter in points.
@@ -34,7 +34,7 @@ struct ShareChatAvatar: View {
         .frame(width: Self.dimension, height: Self.dimension)
         .clipShape(.circle)
         .task(id: chat.avatarURL) {
-            image = await model.avatar(for: chat)
+            image = await picker.avatar(for: chat)
         }
     }
 }

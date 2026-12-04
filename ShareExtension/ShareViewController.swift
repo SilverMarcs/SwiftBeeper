@@ -18,7 +18,7 @@ final class ShareViewController: PlatformViewController {
     #if os(macOS)
     override func loadView() {
         view = NSHostingView(rootView: ShareView(model: makeModel()))
-        preferredContentSize = NSSize(width: 420, height: 560)
+        preferredContentSize = ChatPickerMetrics.macSize
     }
     #else
     override func viewDidLoad() {

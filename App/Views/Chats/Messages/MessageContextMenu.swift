@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// Reactions, reply, copy, edit, save, and delete for one message. For a photo
-/// gallery, save and delete also cover the photos folded in after it.
+/// Reactions, reply, copy, forward, edit, save, and delete for one message.
+/// For a photo gallery, forward, save and delete also cover the photos folded
+/// in after it.
 struct MessageContextMenu: View {
     @Environment(ChatStore.self) private var chatStore
     @Environment(InputManager.self) private var input
     @Environment(\.composer) private var composer
     @Environment(\.saveAttachment) private var saveAttachment
     @Environment(\.saveAttachmentToPhotos) private var saveAttachmentToPhotos
+    @Environment(\.forwardMessages) private var forwardMessages
 
     let message: Message
     let chat: Chat
@@ -36,6 +38,12 @@ struct MessageContextMenu: View {
             if let composer, !composer.target.isThread {
                 Button("Reply", systemImage: "arrowshape.turn.up.left") {
                     input.reply(to: message, in: composer)
+                }
+            }
+
+            if !message.isDeletedMessage {
+                Button("Forward", systemImage: "arrowshape.turn.up.right") {
+                    forwardMessages(message, galleryMessages: galleryMessages)
                 }
             }
 

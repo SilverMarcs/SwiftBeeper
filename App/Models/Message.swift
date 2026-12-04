@@ -96,24 +96,13 @@ struct Message: Identifiable, Codable, Equatable, Sendable {
     /// "Photo", "3 Photos", "Audio · 0:12", a file's name, or "2 Attachments"
     /// when the kinds are mixed.
     var attachmentSummary: String? {
-        guard let attachments, let first = attachments.first else { return nil }
-        guard attachments.count > 1 else {
-            if first.type == .audio, let duration = first.duration, duration >= 1 {
-                let durationText = Duration.seconds(duration).formatted(.time(pattern: .minuteSecond))
-                return "\(first.previewLabel) · \(durationText)"
-            }
-            return first.previewLabel
-        }
-        let isSameKind = attachments.allSatisfy { $0.previewSymbol == first.previewSymbol }
-        return "\(attachments.count) \(isSameKind ? first.pluralPreviewLabel : "Attachments")"
+        attachments?.previewSummary
     }
 
     /// SF Symbol for the attachments: their shared kind's, or a paperclip
     /// when the kinds are mixed.
     var attachmentSymbol: String? {
-        guard let attachments, let first = attachments.first else { return nil }
-        let isSameKind = attachments.allSatisfy { $0.previewSymbol == first.previewSymbol }
-        return isSameKind ? first.previewSymbol : "paperclip"
+        attachments?.previewSymbol
     }
 
     /// Redacted, or with nothing left to show (an empty body and no attachments).

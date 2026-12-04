@@ -129,6 +129,8 @@ func (s *Dispatcher) Execute(ctx context.Context, action string, input json.RawM
 		return wire.Success, s.ClearMediaCache()
 	case "share-message":
 		return s.sendMessage(ctx, input, true)
+	case "forward-messages":
+		return s.forwardMessages(ctx, input)
 	case "edit-message":
 		return s.editMessage(ctx, input)
 	case "add-reaction":

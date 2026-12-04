@@ -1,12 +1,13 @@
 import Foundation
 
-/// The parts of the core's chat the share sheet shows.
-struct ShareChat: Identifiable, Hashable, Decodable {
+/// The parts of the core's chat the chat picker shows, in the app and the
+/// share extension alike.
+struct PickerChat: Identifiable, Hashable, Decodable {
     let id: String
     let title: String
     let type: String?
     let imgURL: String?
-    let participants: ShareChatParticipants?
+    let participants: PickerChatParticipants?
 
     var displayTitle: String {
         title.isEmpty ? "Untitled Chat" : title
@@ -17,7 +18,7 @@ struct ShareChat: Identifiable, Hashable, Decodable {
     }
 
     /// Everyone but the user.
-    var otherParticipants: [ShareChatParticipant] {
+    var otherParticipants: [PickerChatParticipant] {
         participants?.items.filter { $0.isSelf != true } ?? []
     }
 

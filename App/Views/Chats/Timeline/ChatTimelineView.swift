@@ -680,6 +680,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 })
                 .savesAttachments()
                 .showsReactionDetails()
+                .forwardsMessages()
                 #if os(iOS)
                 .timelineComposerBar(composer, chat: chat, error: source.timelineError)
                 #else
