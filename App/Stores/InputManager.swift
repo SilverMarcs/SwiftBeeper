@@ -287,7 +287,10 @@ final class InputManager {
         addAttachment(data: data, fileName: fileName, mimeType: mimeType, to: composer)
     }
 
-    func handleDrop(_ providers: [NSItemProvider], into composer: Composer) -> Bool {
+    /// Dropped or pasted items. Their loading starts right away, while
+    /// they can still be read.
+    @discardableResult
+    func addAttachments(from providers: [NSItemProvider], to composer: Composer) -> Bool {
         guard !providers.isEmpty else { return false }
 
         let transfers = providers.map { DroppedAttachment.beginLoading(from: $0) }

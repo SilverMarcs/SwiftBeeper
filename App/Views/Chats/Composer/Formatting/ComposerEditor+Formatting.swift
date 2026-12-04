@@ -41,10 +41,12 @@ extension ComposerEditor {
         scrollRangeToVisible(selectedRange)
     }
 
-    /// Pasting a URL over selected text links the text, and rich text
-    /// pastes as Markdown, as on the Mac.
+    /// Pasted images and files become attachments. Pasting a URL over
+    /// selected text links the text, and rich text pastes as Markdown, as
+    /// on the Mac.
     override func paste(_ sender: Any?) {
         guard markedTextRange == nil else { return super.paste(sender) }
+        if pasteAttachments() { return }
         let pasteboard = UIPasteboard.general
         if let pasted = pasteboard.string,
            let edit = ComposerMarkdownEdit.pastingLink(pasted, in: text, selection: selectedRange) {

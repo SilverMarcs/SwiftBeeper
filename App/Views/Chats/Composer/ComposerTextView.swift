@@ -26,6 +26,8 @@ struct ComposerTextView: UIViewRepresentable {
     let placeholder: String
     let onSelectionChange: (NSRange) -> Void
     let onReturn: () -> Void
+    /// Pasted images and files, to attach rather than insert.
+    let onPasteAttachments: ([NSItemProvider]) -> Void
 
     /// The tallest the editor grows before it scrolls.
     static let maximumLines = 6
@@ -49,6 +51,7 @@ struct ComposerTextView: UIViewRepresentable {
         context.coordinator.isEditing = $isEditing
         context.coordinator.onSelectionChange = onSelectionChange
         editor.onReturn = onReturn
+        editor.onPasteAttachments = onPasteAttachments
         editor.placeholder = placeholder
         editor.isGrowing = isEditing
         // Leave text being composed with marked text alone; replacing it

@@ -699,7 +699,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 .environment(\.selectableMessages, selectableMessages)
                 .environment(\.selfMentionUserID, chatStore.currentUserProfile?.id)
                 .onDrop(of: [.item], isTargeted: nil) { providers in
-                    inputManager.handleDrop(providers, into: composer)
+                    inputManager.addAttachments(from: providers, to: composer)
                 }
                 .alert("Couldn’t Attach Item", isPresented: Binding(
                     get: { composer.attachmentImportError != nil },

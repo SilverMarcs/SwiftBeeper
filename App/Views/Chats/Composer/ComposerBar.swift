@@ -104,7 +104,8 @@ struct ComposerBar: View {
                         mentions: composer.draft.mentions.map(\.range),
                         placeholder: composer.prompt,
                         onSelectionChange: { composer.selection = $0 },
-                        onReturn: send
+                        onReturn: send,
+                        onPasteAttachments: { input.addAttachments(from: $0, to: composer) }
                     )
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sendOrigin.editorFrame = $0 }
                     .composerBarPart(.editor)

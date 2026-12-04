@@ -9,6 +9,8 @@ import UIKit
 /// `ComposerTextView.maximumLines` and scrolling beyond that.
 final class ComposerEditor: UITextView {
     var onReturn: (() -> Void)?
+    /// Pasted images and files, for the composer to attach.
+    var onPasteAttachments: (([NSItemProvider]) -> Void)?
 
     var placeholder = "" {
         didSet {
