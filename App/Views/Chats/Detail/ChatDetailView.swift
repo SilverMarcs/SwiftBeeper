@@ -11,6 +11,12 @@ struct ChatDetailView: View {
     @State private var showingChatInfo = false
     @State private var pendingDirectChat: Chat?
 
+    #if os(iOS)
+    private enum ChatInfoSource { case avatar, name }
+    @Namespace private var chatInfoTransition
+    @State private var chatInfoSource: ChatInfoSource = .avatar
+    #endif
+
     var body: some View {
         let selectedChat = chatStore.selectedChat
         ChatTimelineView(source: chatStore)
@@ -30,8 +36,14 @@ struct ChatDetailView: View {
             .safeAreaBar(edge: .top, spacing: 0) {
                 if let selectedChat {
                     ChatHeaderNameButton(title: selectedChat.displayTitle) {
+                        #if os(iOS)
+                        chatInfoSource = .name
+                        #endif
                         showingChatInfo = true
                     }
+                    #if os(iOS)
+                    .matchedTransitionSource(id: ChatInfoSource.name, in: chatInfoTransition)
+                    #endif
                     .padding(.horizontal)
                 }
             }
@@ -54,8 +66,14 @@ struct ChatDetailView: View {
                 if let selectedChat {
                     ToolbarItem(placement: .principal) {
                         ChatHeaderAvatarButton(chat: selectedChat) {
+                            #if os(iOS)
+                            chatInfoSource = .avatar
+                            #endif
                             showingChatInfo = true
                         }
+                        #if os(iOS)
+                        .matchedTransitionSource(id: ChatInfoSource.avatar, in: chatInfoTransition)
+                        #endif
                     }
                     .sharedBackgroundVisibility(.hidden)
 
@@ -75,6 +93,9 @@ struct ChatDetailView: View {
                     ChatInfoView(chat: selectedChat) { chat in
                         pendingDirectChat = chat
                     }
+                    #if os(iOS)
+                    .navigationTransition(.zoom(sourceID: chatInfoSource, in: chatInfoTransition))
+                    #endif
                 }
             }
             .onDisappear {

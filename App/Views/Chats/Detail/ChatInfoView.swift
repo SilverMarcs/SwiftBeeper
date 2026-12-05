@@ -66,7 +66,9 @@ struct ChatInfoView: View {
                 InfoSheetCloseButton { dismiss() }
             }
         }
+        #if os(macOS)
         .frame(minWidth: 400, minHeight: 520)
+        #endif
         .task(id: chat.id) {
             await model.loadInfo(chatID: chat.id)
         }
