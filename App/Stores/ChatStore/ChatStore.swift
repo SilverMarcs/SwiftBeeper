@@ -68,8 +68,9 @@ final class ChatStore {
 
     // MARK: Notification taps
 
-    /// The chat whose timeline is on screen, so its banners stay quiet.
-    @ObservationIgnored var visibleChatID: String?
+    /// The chat whose timeline is on screen, so its banners stay quiet and
+    /// the covered iPhone sidebar can disable its filter menu.
+    var visibleChatID: String?
     /// A tapped notification's chat, held until it can be selected.
     @ObservationIgnored private(set) var pendingNotificationChatID: String?
     /// The thread to open over that chat, for a notified thread reply.

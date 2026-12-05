@@ -61,6 +61,9 @@ struct ChatSidebarView: View {
                     ToolbarSpacer(.fixed, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) {
                         ChatFilterMenu()
+                            // The outgoing bar briefly keeps accepting taps
+                            // where the incoming chat's dictation button sits.
+                            .disabled(chatStore.visibleChatID != nil)
                     }
                 } else if isIPad {
                     ToolbarItem(placement: .cancellationAction) {
