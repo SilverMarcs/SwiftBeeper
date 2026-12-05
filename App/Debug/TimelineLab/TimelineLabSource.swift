@@ -89,7 +89,7 @@ final class TimelineLabSource: TimelineSource {
     var typingMessageRowIDs: [Message.ID: String] = [:]
     var quotedMessages: [Message.ID: Message] { [:] }
     var readReceipts: [ReadReceipt] { [] }
-    var showsUnreadDivider: Bool { false }
+    var firstUnreadMessageID: Message.ID? { nil }
     var isLoadingTimeline: Bool { !hasLoadedTimeline }
     var isLoadingOlderTimeline: Bool { false }
     var canLoadServerHistory: Bool { false }

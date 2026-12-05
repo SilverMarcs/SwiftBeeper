@@ -8,7 +8,10 @@ extension ChatStore: TimelineSource {
         selectedChatID.map { ComposerTarget(chatID: $0) }
     }
 
-    var showsUnreadDivider: Bool { true }
+    var firstUnreadMessageID: Message.ID? {
+        selectedChat.flatMap { TimelineEntry.firstUnreadMessageID(in: timelineMessages, chat: $0) }
+    }
+
     var isLoadingTimeline: Bool { isLoadingMessages }
     var isLoadingOlderTimeline: Bool { isLoadingOlderMessages || isLoadingServerHistory }
     var timelineError: String? { messagesError }

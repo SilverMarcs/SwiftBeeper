@@ -491,8 +491,8 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     restingPosition.isAtEnd = true
                 }
                 .onChange(of: source.hasLoadedTimeline, initial: true) { _, loaded in
-                    guard loaded, source.showsUnreadDivider else { return }
-                    firstUnreadID = TimelineEntry.firstUnreadMessageID(in: messages, chat: chat)
+                    guard loaded else { return }
+                    firstUnreadID = source.firstUnreadMessageID
                 }
                 .environment(\.incomingMessageIDs, incomingMessageIDs)
                 .onChange(of: TimelineIncomingTracker(

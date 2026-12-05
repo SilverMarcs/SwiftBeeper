@@ -64,23 +64,37 @@ func (s *Dispatcher) loadThreadSeen(ctx context.Context, roomID id.RoomID) (thre
 	return content, json.Unmarshal(raw, &content)
 }
 
-// unreadThreads returns the latest alerting reply time of each unread thread
-// among roots, or of every unread thread in the room when roots is empty.
-func (s *Dispatcher) unreadThreads(ctx context.Context, roomID id.RoomID, roots []any) (map[id.EventID]int64, error) {
+// unreadThread is one thread with a reply that notified you since you last
+// read it.
+type unreadThread struct {
+	// Latest is when the newest alerting reply arrived, in Unix milliseconds.
+	Latest int64
+	// ReadUpTo is when you last read the thread, in Unix milliseconds. Any
+	// reply after it is new to you.
+	ReadUpTo int64
+}
+
+// threadReceiptSQL is when you last read reply's thread by a read receipt in
+// it, taking your user ID as its argument.
+const threadReceiptSQL = `COALESCE((SELECT MAX(receipt.timestamp) FROM receipt
+	WHERE receipt.room_id=reply.room_id AND receipt.user_id=? AND receipt.thread_id=reply.relates_to
+	AND receipt.receipt_type IN ('m.read','m.read.private')),0)`
+
+// unreadThreads returns each unread thread among roots, or every unread
+// thread in the room when roots is empty, by root.
+func (s *Dispatcher) unreadThreads(ctx context.Context, roomID id.RoomID, roots []any) (map[id.EventID]unreadThread, error) {
 	cli := s.rt.Client()
 	seen, err := s.loadThreadSeen(ctx, roomID)
 	if err != nil {
 		return nil, err
 	}
 	since := max(time.Now().Add(-threadUnreadWindow).UnixMilli(), seen.All)
-	query := `SELECT relates_to, MAX(timestamp) FROM event reply
+	query := `SELECT relates_to, MAX(timestamp), ` + threadReceiptSQL + ` FROM event reply
 		WHERE room_id=? AND relation_type='m.thread' AND sender<>? AND unread_type & 2 <> 0
 		AND redacted_by IS NULL AND timestamp>?
 		AND COALESCE(json_extract(COALESCE(decrypted,content),'$."` + broadcastOutsideThreadKey + `"'),0)<>1
-		AND timestamp>COALESCE((SELECT MAX(receipt.timestamp) FROM receipt
-			WHERE receipt.room_id=reply.room_id AND receipt.user_id=? AND receipt.thread_id=reply.relates_to
-			AND receipt.receipt_type IN ('m.read','m.read.private')),0)`
-	args := []any{roomID, cli.Account.UserID, since, cli.Account.UserID}
+		AND timestamp>` + threadReceiptSQL
+	args := []any{cli.Account.UserID, roomID, cli.Account.UserID, since, cli.Account.UserID}
 	if len(roots) > 0 {
 		query += ` AND relates_to IN (` + sqlSlots(len(roots)) + `)`
 		args = append(args, roots...)
@@ -90,15 +104,15 @@ func (s *Dispatcher) unreadThreads(ctx context.Context, roomID id.RoomID, roots 
 		return nil, err
 	}
 	defer rows.Close()
-	unread := make(map[id.EventID]int64)
+	unread := make(map[id.EventID]unreadThread)
 	for rows.Next() {
 		var root id.EventID
-		var latest int64
-		if err = rows.Scan(&root, &latest); err != nil {
+		var latest, receipt int64
+		if err = rows.Scan(&root, &latest, &receipt); err != nil {
 			return nil, err
 		}
 		if latest > seen.Roots[root] {
-			unread[root] = latest
+			unread[root] = unreadThread{Latest: latest, ReadUpTo: max(since, seen.Roots[root], receipt)}
 		}
 	}
 	return unread, rows.Err()
@@ -122,7 +136,7 @@ func (s *Dispatcher) listUnreadThreads(ctx context.Context, input json.RawMessag
 	if err != nil {
 		return nil, err
 	}
-	roots := slices.SortedFunc(maps.Keys(unread), func(a, b id.EventID) int { return cmp.Compare(unread[b], unread[a]) })
+	roots := slices.SortedFunc(maps.Keys(unread), func(a, b id.EventID) int { return cmp.Compare(unread[b].Latest, unread[a].Latest) })
 	if len(roots) > unreadThreadLimit {
 		roots = roots[:unreadThreadLimit]
 	}
@@ -140,7 +154,7 @@ func (s *Dispatcher) listUnreadThreads(ctx context.Context, input json.RawMessag
 		return nil, err
 	}
 	slices.SortFunc(messages, func(a, b wire.Message) int {
-		return cmp.Compare(unread[id.EventID(b.ID)], unread[id.EventID(a.ID)])
+		return cmp.Compare(unread[id.EventID(b.ID)].Latest, unread[id.EventID(a.ID)].Latest)
 	})
 	return wire.GetMessagesOutput{Items: messages}, nil
 }
@@ -160,7 +174,7 @@ func (s *Dispatcher) markThreadSeen(ctx context.Context, input json.RawMessage) 
 		return nil, err
 	}
 	unread, err := s.unreadThreads(ctx, roomID, []any{rootID})
-	if err != nil || unread[rootID] == 0 {
+	if _, ok := unread[rootID]; err != nil || !ok {
 		return wire.Success, err
 	}
 	if err = s.saveThreadSeen(ctx, roomID, func(seen *threadSeenContent, now int64) { seen.Roots[rootID] = now }); err != nil {

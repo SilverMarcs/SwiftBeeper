@@ -105,6 +105,9 @@ struct ListMessageBookmarksOutput: Decodable {
 struct ListThreadOutput: Decodable {
     let root: Message?
     let items: [Message]
+    /// The earliest reply someone else sent since you last read an unread
+    /// thread, where the thread opens.
+    let firstUnreadID: String?
 }
 
 struct LoadServerHistoryOutput: Decodable {

@@ -20,8 +20,9 @@ protocol TimelineSource: AnyObject {
     var quotedMessages: [Message.ID: Message] { get }
     /// How far each other participant has read.
     var readReceipts: [ReadReceipt] { get }
-    /// Whether the chat's read marker applies, placing the "New Messages" divider.
-    var showsUnreadDivider: Bool { get }
+    /// The message the "New Messages" divider sits above when the timeline
+    /// first loads, if any.
+    var firstUnreadMessageID: Message.ID? { get }
 
     /// Whether the first page has arrived.
     var hasLoadedTimeline: Bool { get }

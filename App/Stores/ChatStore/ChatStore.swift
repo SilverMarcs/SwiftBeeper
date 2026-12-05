@@ -124,6 +124,9 @@ final class ChatStore {
     /// Thread roots marked as read whose refreshed summaries haven't arrived
     /// yet, so their unread dots clear at once.
     var threadRootIDsMarkedRead: Set<String> = []
+    /// Unread threads that opened with their chat, by root and reply count,
+    /// so closing one keeps it closed until it gets another reply.
+    @ObservationIgnored var autoOpenedThreadKeys: Set<String> = []
     /// The open chat's bookmarked messages, which rows observe on their own.
     let messageBookmarks = MessageBookmarks()
     @ObservationIgnored var bookmarksTask: Task<Void, Never>?

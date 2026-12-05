@@ -123,6 +123,20 @@ func (s *Dispatcher) listThread(ctx context.Context, input json.RawMessage) (any
 			output.Items = append(output.Items, message)
 		}
 	}
+	// Opening at the first unread reply is a nicety; the thread still lists without it.
+	unread, _ := s.unreadThreads(ctx, roomID, []any{rootID})
+	if thread, ok := unread[rootID]; ok {
+		var first *wire.Message
+		for index, message := range output.Items {
+			if !message.IsSender && message.Timestamp.UnixMilli() > thread.ReadUpTo &&
+				(first == nil || message.Timestamp.Before(first.Timestamp)) {
+				first = &output.Items[index]
+			}
+		}
+		if first != nil {
+			output.FirstUnreadID = first.ID
+		}
+	}
 	return output, nil
 }
 
@@ -344,8 +358,9 @@ func (s *Dispatcher) loadThreadSummaries(ctx context.Context, roomID id.RoomID, 
 	unread, _ := s.unreadThreads(ctx, roomID, rootsWithReplies)
 	output := make(map[id.EventID]*wire.ThreadSummary, len(tallies))
 	for rootID, entry := range tallies {
+		_, hasUnread := unread[rootID]
 		summary := &wire.ThreadSummary{ReplyCount: entry.count, Participants: make([]wire.User, 0, len(entry.senders)),
-			HasUnread: unread[rootID] > 0}
+			HasUnread: hasUnread}
 		for _, sender := range entry.senders {
 			if user, ok := users[sender]; ok {
 				summary.Participants = append(summary.Participants, user)

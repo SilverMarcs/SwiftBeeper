@@ -21,6 +21,8 @@ final class ThreadStore {
     private(set) var hasLoadedTimeline = false
     private(set) var isLoadingTimeline = false
     private(set) var messageRevealRequest: MessageRevealRequest?
+    /// The reply an unread thread opened at, under the "New Messages" divider.
+    private(set) var firstUnreadMessageID: Message.ID?
     var error: String?
 
     @ObservationIgnored private weak var chatStore: ChatStore?
@@ -80,12 +82,21 @@ final class ThreadStore {
             guard !Task.isCancelled else { return }
             if let root = output.root { self.root = root }
             upsert(output.items)
+            if !hasLoadedTimeline { openAtFirstUnreadReply(output.firstUnreadID) }
             hasLoadedTimeline = true
             error = nil
         } catch {
             guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
+    }
+
+    /// Opens an unread thread at its first new reply, as a chat opens at its
+    /// first unread message, unless something asked to reveal another one.
+    private func openAtFirstUnreadReply(_ replyID: Message.ID?) {
+        guard let replyID, messageRevealRequest == nil, replies.contains(where: { $0.id == replyID }) else { return }
+        firstUnreadMessageID = replyID
+        messageRevealRequest = MessageRevealRequest(messageID: replyID, alignsTop: true)
     }
 
     /// Applies the chat's changed messages, keeping the root and this
@@ -131,7 +142,6 @@ extension ThreadStore: TimelineSource {
     var typingMessageRowIDs: [Message.ID: String] { [:] }
     var quotedMessages: [Message.ID: Message] { [:] }
     var readReceipts: [ReadReceipt] { [] }
-    var showsUnreadDivider: Bool { false }
     /// A thread always loads whole, up to its newest reply.
     var hasMoreNewerTimeline: Bool { false }
     var timelineWindowID: UUID { Self.wholeThreadWindowID }

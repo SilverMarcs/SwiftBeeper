@@ -288,6 +288,9 @@ type GetMessagesOutput struct {
 type ListThreadOutput struct {
 	Root  *Message  `json:"root,omitempty"`
 	Items []Message `json:"items"`
+	// FirstUnreadID is the earliest reply someone else sent since you last
+	// read an unread thread, where the thread opens.
+	FirstUnreadID string `json:"firstUnreadID,omitempty"`
 }
 
 type LoadServerHistoryOutput struct {
