@@ -49,8 +49,9 @@ struct Account: Decodable, Identifiable, Equatable {
 }
 
 struct AccountCapabilities: Decodable, Equatable {
-    /// Replies go into threads, as on Slack, which has no quoted replies.
+    /// Replies go into threads, as on Slack and ChatGPT Dots.
     let threads: Bool?
+    let threadBroadcasts: Bool?
 }
 
 struct ListChatsOutput: Decodable {

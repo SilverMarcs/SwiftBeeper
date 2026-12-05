@@ -206,6 +206,10 @@ extension ChatStore {
         capabilities(of: chat)?.threads == true
     }
 
+    func supportsThreadBroadcasts(in chat: Chat) -> Bool {
+        capabilities(of: chat)?.threadBroadcasts == true
+    }
+
     private func capabilities(of chat: Chat) -> AccountCapabilities? {
         guard let accountID = chat.accountID else { return nil }
         return connectedAccounts.first { $0.accountID == accountID }?.capabilities

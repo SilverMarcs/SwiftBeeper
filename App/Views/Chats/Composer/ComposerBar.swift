@@ -68,7 +68,7 @@ struct ComposerBar: View {
                     .padding(.bottom, 8)
             }
             MessagePendingAttachmentsBar(composer: composer)
-            if composer.target.isThread && !composer.isEditing && chatStore.repliesInThreads(in: chat) {
+            if composer.target.isThread && !composer.isEditing && chatStore.supportsThreadBroadcasts(in: chat) {
                 AlsoSendToChatToggle(isOn: Bindable(composer).alsoSendToChat, chat: chat)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)

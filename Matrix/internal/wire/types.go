@@ -44,9 +44,10 @@ type Workspace struct {
 }
 
 type AccountCapabilities struct {
-	// Threads means replies go into threads, as on Slack, which has no
-	// quoted replies.
+	// Threads means replies go into threads, as on Slack and ChatGPT Dots.
 	Threads bool `json:"threads"`
+	// ThreadBroadcasts allows a thread reply to also appear in the main chat.
+	ThreadBroadcasts bool `json:"threadBroadcasts"`
 }
 
 type SessionOutput struct {

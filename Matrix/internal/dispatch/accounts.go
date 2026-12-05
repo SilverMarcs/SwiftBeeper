@@ -196,7 +196,8 @@ func sortedMapKeys[Value any](values map[string]Value) []string {
 func capabilitiesForBridge(bridgeID string) wire.AccountCapabilities {
 	normalized := strings.TrimSuffix(strings.TrimPrefix(bridgeID, "local-"), "go")
 	return wire.AccountCapabilities{
-		Threads: normalized == "slack",
+		Threads:          normalized == "slack" || normalized == "chatgpt-dots",
+		ThreadBroadcasts: normalized == "slack",
 	}
 }
 

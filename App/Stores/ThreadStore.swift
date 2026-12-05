@@ -18,6 +18,7 @@ final class ThreadStore {
     /// Replies, oldest first. Server-fetched replies have no timeline
     /// position, so the thread orders by time like the network does.
     private(set) var replies: [Message] = []
+    private(set) var quotedMessages: [Message.ID: Message] = [:]
     private(set) var hasLoadedTimeline = false
     private(set) var isLoadingTimeline = false
     private(set) var messageRevealRequest: MessageRevealRequest?
@@ -27,6 +28,7 @@ final class ThreadStore {
 
     @ObservationIgnored private weak var chatStore: ChatStore?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var loadingQuotedMessageIDs: Set<Message.ID> = []
 
     init(chat: Chat, rootID: String, root: Message?, chatStore: ChatStore) {
         self.chat = chat
@@ -81,6 +83,8 @@ final class ThreadStore {
             let output = try await APIClient.listThread(chatID: chatID, threadRootID: rootID)
             guard !Task.isCancelled else { return }
             if let root = output.root { self.root = root }
+            await loadQuotedMessages(for: (root.map { [$0] } ?? []) + output.items)
+            guard !Task.isCancelled else { return }
             upsert(output.items)
             if !hasLoadedTimeline { openAtFirstUnreadReply(output.firstUnreadID) }
             hasLoadedTimeline = true
@@ -104,8 +108,18 @@ final class ThreadStore {
     func upsert(_ incoming: [Message]) {
         // Every change in the chat arrives here while the thread is open;
         // most belong to other threads or the main timeline.
+        let quotedIDs = Set(replies.compactMap(\.linkedMessageID) + [root?.linkedMessageID].compactMap { $0 })
+        for message in incoming where quotedIDs.contains(message.id) || quotedMessages[message.id] != nil {
+            quotedMessages[message.id] = message
+        }
         if let newRoot = incoming.last(where: { $0.id == rootID }), newRoot != root {
             root = newRoot
+        }
+        // Quotes can point into the main chat, as when Dot answers a quoted
+        // message with a thread reply. Keep that context available here too.
+        let threadMessages = incoming.filter { $0.id == rootID || $0.threadRootID == rootID }
+        if !threadMessages.isEmpty {
+            Task { await loadQuotedMessages(for: threadMessages) }
         }
         let threadReplies = incoming.filter { $0.id != rootID && $0.threadRootID == rootID }
         guard !threadReplies.isEmpty else { return }
@@ -140,7 +154,6 @@ extension ThreadStore: TimelineSource {
 
     var typingBubble: TypingBubble? { nil }
     var typingMessageRowIDs: [Message.ID: String] { [:] }
-    var quotedMessages: [Message.ID: Message] { [:] }
     var readReceipts: [ReadReceipt] { [] }
     /// A thread always loads whole, up to its newest reply.
     var hasMoreNewerTimeline: Bool { false }
@@ -158,8 +171,30 @@ extension ThreadStore: TimelineSource {
             chatStore?.mentionNavigation.failedToReveal(request.messageID, error: "Couldn’t reach this mention. Tap to try again.")
         }
     }
-    /// Thread replies quote nothing beyond what the thread holds.
-    func loadQuotedMessages(for messages: [Message]) async {}
+    /// Resolves quotes outside this thread through the same local lookup the
+    /// main chat uses. The quoted message stays outside the thread's replies.
+    func loadQuotedMessages(for messages: [Message]) async {
+        let loadedIDs = Set(replies.map(\.id) + messages.map(\.id) + [rootID])
+        let missingIDs = Set(messages.compactMap(\.linkedMessageID)).filter {
+            !$0.isEmpty && !loadedIDs.contains($0) && quotedMessages[$0] == nil
+                && !loadingQuotedMessageIDs.contains($0)
+        }
+        guard !missingIDs.isEmpty else { return }
+        loadingQuotedMessageIDs.formUnion(missingIDs)
+        defer { loadingQuotedMessageIDs.subtract(missingIDs) }
+        do {
+            // The core accepts at most 100 IDs in one lookup.
+            let ids = Array(missingIDs)
+            for start in stride(from: 0, to: ids.count, by: 100) {
+                let batch = Array(ids[start..<min(start + 100, ids.count)])
+                let found = try await APIClient.getMessages(chatID: chatID, messageIDs: batch)
+                guard !Task.isCancelled else { return }
+                for message in found { quotedMessages[message.id] = message }
+            }
+        } catch {
+            // A later history load, sync update or quote tap can retry.
+        }
+    }
     var isLoadingOlderTimeline: Bool { false }
     var canLoadServerHistory: Bool { false }
     var timelineError: String? { error }

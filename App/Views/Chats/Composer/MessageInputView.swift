@@ -33,7 +33,7 @@ struct MessageInputView: View {
 
                 MessagePendingAttachmentsBar(composer: composer)
 
-                if composer.target.isThread && !composer.isEditing && chatStore.repliesInThreads(in: chat) {
+                if composer.target.isThread && !composer.isEditing && chatStore.supportsThreadBroadcasts(in: chat) {
                     AlsoSendToChatToggle(isOn: Bindable(composer).alsoSendToChat, chat: chat)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
