@@ -26,6 +26,8 @@ struct ChatTimelineView<Source: TimelineSource>: View {
     /// messages arriving meanwhile should keep following.
     @State private var isScrollingToLatest = false
     @State private var restingPosition = TimelineRestingPosition()
+    /// Position each rebuilt viewport once, preserving it across navigation.
+    @State private var positionedViewportID: String?
     /// The derived message rows, rebuilt only when their inputs change.
     @State private var entriesCache = TimelineEntriesCache()
     /// Long messages the reader chose to read in full.
@@ -151,8 +153,9 @@ struct ChatTimelineView<Source: TimelineSource>: View {
             // Rows get the chat without its preview and unread state, so each
             // new message or read doesn't re-render every row.
             let rowChat = chat.forTimelineRows
+            let viewportID = "\(target.chatID)-\(target.threadRootID ?? "")-\(source.hasLoadedTimeline)-\(source.timelineWindowID)"
 
-            TimelineScrollReader(targetID: { rowID in
+            TimelineScrollReader(viewportID: viewportID, targetID: { rowID in
                 // A typing handoff keeps its row identity; navigation still
                 // addresses the message's canonical ID.
                 timelineItems.first { $0.scrollTargetID == rowID }?.id ?? rowID
@@ -235,8 +238,8 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                                 .id(bottomAnchorID)
                                 .accessibilityHidden(true)
                         }
-                        #if os(macOS)
                         .scrollTargetLayout()
+                        #if os(macOS)
                         .id(stackID)
                         #endif
                     }
@@ -304,8 +307,10 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 .onAppear {
                     // A viewport rebuilt mid-scroll never reports landing.
                     restingPosition.isScrolling = false
-                    // A chat opens at its newest messages; content shorter
-                    // than the view stays at its top.
+                    // Position a new viewport, preserving the reader's place
+                    // when returning from a thread or another destination.
+                    guard positionedViewportID != viewportID else { return }
+                    positionedViewportID = viewportID
                     guard source.hasLoadedTimeline, !source.hasMoreNewerTimeline,
                           source.messageRevealRequest == nil else { return }
                     scrollToLatest(with: proxy, animated: false)
@@ -327,7 +332,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 // Rebuilt when the first page arrives, so a chat opened
                 // before its messages lands at their end like one opened
                 // after them.
-                .id("\(target.chatID)-\(target.threadRootID ?? "")-\(source.hasLoadedTimeline)-\(source.timelineWindowID)")
+                .id(viewportID)
                 // No default anchor: the timeline goes to its end itself as
                 // it opens, and content shorter than the view rests at its
                 // top. Aligning that content to the bottom gives the scroll
@@ -475,7 +480,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 .onChange(of: messages.last?.id) {
                     if source.typingBubble == nil { lastTyping = nil }
                 }
-                .onChange(of: target, initial: true) { _, _ in
+                .onChange(of: target) { _, _ in
                     incomingMessageIDs = []
                     lastTyping = nil
                     quotedFocus = nil

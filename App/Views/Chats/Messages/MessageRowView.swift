@@ -102,8 +102,7 @@ struct MessageRowView: View {
                 .alignmentGuide(.messageBubbleTop) { $0[.top] }
                 .modifier(MessageHighlightTint(
                     messageIDs: entry.messages.map(\.id),
-                    chatID: chat.id,
-                    highlightsOpenThread: !isInThread
+                    chatID: chat.id
                 ))
 
                 // Outside the bubbles' context menu, so holding a pill opens

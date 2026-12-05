@@ -2,6 +2,9 @@ import SwiftUI
 
 /// Bubble metrics and fills shared by message, reply, reaction, and attachment views.
 enum ChatVisualStyle {
+    /// Warm fill for bookmarked bubbles and the open thread's pill.
+    static let highlightFill = Color(red: 0.93, green: 0.48, blue: 0.12)
+
     /// Duration of the incoming bubble's expansion.
     static let typingBubbleExpansionDuration = 0.35
     /// How long a typing row that ends with no message takes to close up.

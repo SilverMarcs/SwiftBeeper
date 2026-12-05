@@ -1,24 +1,29 @@
 import SwiftUI
 
 /// Presents the open thread in an inspector on the whole split view, so it
-/// takes a full-height trailing column on macOS and iPad. Compact widths show
-/// the inspector as a sheet. The thread outlives its presentation, so the
-/// inspector keeps its content while it hides.
+/// takes a full-height trailing column on macOS and landscape iPad. Portrait
+/// iPad uses the detail column instead. Compact widths show a sheet. The
+/// thread outlives its presentation, keeping its content while hidden.
 private struct ThreadPresentation: ViewModifier {
+    let usesDetailColumn: Bool
+
     @Environment(ChatStore.self) private var chatStore
 
     func body(content: Content) -> some View {
         content
-            .inspector(isPresented: Bindable(chatStore).isThreadPresented) {
-                if let thread = chatStore.activeThread {
+            .inspector(isPresented: Binding(
+                get: { !usesDetailColumn && chatStore.isThreadPresented },
+                set: { if !usesDetailColumn { chatStore.isThreadPresented = $0 } }
+            )) {
+                if !usesDetailColumn, let thread = chatStore.activeThread {
                     Group {
                         #if os(iOS)
                         // Its own stack gives the inspector a title bar.
                         NavigationStack {
-                            threadView(thread)
+                            ThreadDetailView(thread: thread)
                         }
                         #else
-                        threadView(thread)
+                        ThreadDetailView(thread: thread)
                         #endif
                     }
                     #if os(macOS)
@@ -34,47 +39,11 @@ private struct ThreadPresentation: ViewModifier {
                 }
             }
     }
-
-    /// The thread's timeline and composer, the same as the chat's.
-    private func threadView(_ thread: ThreadStore) -> some View {
-        ChatTimelineView(source: thread)
-            .chatTextSize()
-            #if os(iOS)
-            // macOS keeps the window title for the chat.
-            .navigationTitle("Thread")
-            .navigationSubtitle(thread.chat.displayTitle)
-            .toolbarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                // A hidden inspector's content stays in the hierarchy, and
-                // so would its toolbar.
-                if chatStore.isThreadPresented {
-                    if let root = thread.root, chatStore.isThreadUnread(root) {
-                        #if os(macOS)
-                        // The inspector's toolbar section starts at its leading edge.
-                        ToolbarItem(placement: .primaryAction) {
-                            ThreadMarkAsReadButton(rootID: thread.rootID, chatID: thread.chatID)
-                        }
-                        #else
-                        ToolbarItem(placement: .topBarLeading) {
-                            ThreadMarkAsReadButton(rootID: thread.rootID, chatID: thread.chatID)
-                        }
-                        #endif
-                    }
-                    #if os(macOS)
-                    ToolbarSpacer(.flexible)
-                    #endif
-                    ToolbarItem(placement: .primaryAction) {
-                        ThreadCloseButton(thread: thread)
-                    }
-                }
-            }
-    }
 }
 
 extension View {
-    /// Shows the open thread beside the chat.
-    func presentsThreads() -> some View {
-        modifier(ThreadPresentation())
+    /// Shows the open thread beside the chat unless the detail column hosts it.
+    func presentsThreads(usesDetailColumn: Bool = false) -> some View {
+        modifier(ThreadPresentation(usesDetailColumn: usesDetailColumn))
     }
 }

@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// Uses row identity on macOS so inspector and window resizing preserve the
-/// reader's place as messages rewrap. iOS keeps its existing scroll reader.
+/// Anchors the reader to a row as messages rewrap during resizing and rotation.
+/// iOS retains its scroll proxy for timeline navigation and history loading.
 struct TimelineScrollReader<Content: View>: View {
+    let viewportID: String
     let targetID: (String) -> String
     @ViewBuilder let content: (TimelineScrollProxy) -> Content
     #if os(macOS)
     @State private var position = ScrollPosition(idType: String.self)
+    #else
+    @State private var positionID: String?
     #endif
 
     var body: some View {
@@ -20,6 +23,8 @@ struct TimelineScrollReader<Content: View>: View {
         .scrollPosition($position)
         #else
         ScrollViewReader(content: content)
+            .scrollPosition(id: $positionID)
+            .onChange(of: viewportID) { positionID = nil }
         #endif
     }
 }

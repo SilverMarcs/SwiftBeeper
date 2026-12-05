@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// Owns navigation independently of the timeline viewport and tracks the visible chat.
+/// Owns chat navigation independently of the timeline viewport.
 struct ChatDetailView: View {
-    /// Keep lifecycle callbacks tied to this detail's navigation identity.
+    /// Keep the info sheet tied to this detail's navigation identity.
     let chatID: String?
 
     @Environment(ChatStore.self) private var chatStore
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(InputManager.self) private var input
-    @State private var isVisible = false
     @State private var showingChatInfo = false
     @State private var pendingDirectChat: Chat?
 
@@ -78,18 +77,11 @@ struct ChatDetailView: View {
                     }
                 }
             }
-            .onAppear {
-                isVisible = true
-                chatStore.visibleChatID = chatID
-            }
             .onDisappear {
-                isVisible = false
                 input.sendAnimator.cancelAll()
-                if chatStore.visibleChatID == chatID { chatStore.visibleChatID = nil }
             }
             .onChange(of: chatID) { _, newValue in
                 input.sendAnimator.cancelAll()
-                if isVisible { chatStore.visibleChatID = newValue }
                 // An archived or deleted chat closes; don't leave its info open.
                 if newValue == nil { showingChatInfo = false }
             }

@@ -3,6 +3,7 @@ import SwiftUI
 /// The footer under a thread root, like Slack's: who replied and how many
 /// replies. Tapping it opens the thread; its context menu marks it as read.
 struct ThreadSummaryButton: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(ChatStore.self) private var chatStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -40,8 +41,12 @@ struct ThreadSummaryButton: View {
             .chatFont(.caption)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            // The neutral bubble fill on both sides, so the secondary text
-            // reads the same under outgoing roots as incoming ones.
+            .background {
+                if isOpenThread {
+                    ChatVisualStyle.highlightFill
+                        .opacity(colorScheme == .dark ? 0.14 : 0.16)
+                }
+            }
             .subtleBackground()
             .clipShape(.capsule)
             .contentShape(.capsule)
@@ -58,6 +63,14 @@ struct ThreadSummaryButton: View {
         // Scoped to the footer, so its capsule resizes with the count while
         // the row around it stays put.
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy, value: summary.replyCount)
+        .animation(.easeInOut(duration: 0.25), value: isOpenThread)
+        .accessibilityAddTraits(isOpenThread ? .isSelected : [])
         .accessibilityHint("Opens the thread")
+    }
+
+    private var isOpenThread: Bool {
+        chatStore.isThreadPresented
+            && chatStore.activeThread?.chatID == chat.id
+            && chatStore.activeThread?.rootID == message.id
     }
 }
