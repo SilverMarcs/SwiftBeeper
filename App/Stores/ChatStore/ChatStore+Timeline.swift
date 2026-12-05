@@ -46,7 +46,7 @@ extension ChatStore {
                    let unread = Self.openingUnreadMessage(in: messages, hasOlderPage: response.hasMore) {
                     messageRevealRequest = MessageRevealRequest(messageID: unread.id, alignsTop: true)
                 } else if !messages.contains(where: { $0.isUnread == true }) {
-                    openNewestUnreadThread(chatID: chatID)
+                    showNewestUnreadThread(chatID: chatID)
                 }
             }
             hasLoadedTimeline = true

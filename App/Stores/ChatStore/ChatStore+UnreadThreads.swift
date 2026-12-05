@@ -22,18 +22,22 @@ extension ChatStore {
         }
     }
 
-    /// Opens the most recently active unread thread of a chat that just
-    /// opened with nothing new outside its threads, so the news is on screen.
-    /// A thread opens this way once until it gets another reply.
-    func openNewestUnreadThread(chatID: String) {
+    /// Shows the most recently active unread thread when nothing new is in
+    /// the main chat. iPhone reveals its root; iPad and Mac open the thread.
+    /// A thread is shown this way once until it gets another reply.
+    func showNewestUnreadThread(chatID: String) {
         let generation = timelineGeneration
         Task { [weak self] in
             let roots = (try? await APIClient.listUnreadThreads(chatID: chatID)) ?? []
             guard let self, generation == timelineGeneration else { return }
             if unreadThreads != roots { unreadThreads = roots }
             guard let root = roots.first, !isThreadPresented, messageRevealRequest == nil,
-                  autoOpenedThreadKeys.insert("\(root.id)#\(root.thread?.replyCount ?? 0)").inserted else { return }
-            showThread(for: root)
+                  autoShownThreadKeys.insert("\(root.id)#\(root.thread?.replyCount ?? 0)").inserted else { return }
+            if Device.isIPhone {
+                await revealMessage(root)
+            } else {
+                showThread(for: root)
+            }
         }
     }
 
