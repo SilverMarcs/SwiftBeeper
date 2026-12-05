@@ -2,8 +2,8 @@ import SwiftUI
 
 /// A toolbar menu of the open chat's threads with replies you haven't seen.
 /// Choosing one opens it; it stays listed until it's marked as read. Each
-/// item shows the root wrapped onto two lines, with who wrote it and how
-/// many replies it has beneath.
+/// item shows the root's first line without Markdown, wrapped onto two lines,
+/// with who wrote it and how many replies it has beneath.
 struct UnreadThreadsMenu: View {
     @Environment(ChatStore.self) private var chatStore
 
@@ -13,15 +13,26 @@ struct UnreadThreadsMenu: View {
                 Button {
                     chatStore.showThread(for: root)
                 } label: {
-                    Text(root.displayText.wrappedForMenu())
+                    Text(preview(for: root))
                     if let detail = detail(for: root) {
                         Text(detail)
                     }
                 }
             }
+
+            Divider()
+
+            Button("Mark All as Read", systemImage: "envelope.open") {
+                chatStore.markAllUnreadThreadsAsRead()
+            }
         }
         .menuIndicator(.hidden)
         .accessibilityHint("Lists threads with new replies")
+    }
+
+    private func preview(for root: Message) -> String {
+        let firstLine = String(root.displayText.prefix { !$0.isNewline })
+        return String(firstLine.previewAttributed.characters).wrappedForMenu()
     }
 
     /// "Alex · 3 replies", leaving out whichever part is unknown.

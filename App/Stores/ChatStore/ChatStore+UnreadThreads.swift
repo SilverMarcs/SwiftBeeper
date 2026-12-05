@@ -42,6 +42,14 @@ extension ChatStore {
         root.thread?.hasUnread == true && !threadRootIDsMarkedRead.contains(root.id)
     }
 
+    /// Marks every thread currently listed in the open chat's menu as read.
+    func markAllUnreadThreadsAsRead() {
+        guard let chatID = selectedChatID else { return }
+        for root in unreadThreads {
+            markThreadAsRead(rootID: root.id, chatID: chatID)
+        }
+    }
+
     /// Marks the thread starting at `rootID` as read, clearing its dot at
     /// once, then refreshes its root and the toolbar. The core writes only
     /// when the thread was unread.
