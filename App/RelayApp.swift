@@ -46,6 +46,7 @@ struct RelayApp: App {
                 Button("Check for Updates…") { appUpdater.checkForUpdates() }
                     .disabled(!appUpdater.canCheckForUpdates)
             }
+            SearchChatsCommands()
             ComposerFormatCommands()
             ChatTextSizeCommands()
         }
@@ -64,6 +65,9 @@ struct RelayApp: App {
             #else
             withAppEnvironment(AppStartupView())
             #endif
+        }
+        .commands {
+            SearchChatsCommands()
         }
         #endif
     }

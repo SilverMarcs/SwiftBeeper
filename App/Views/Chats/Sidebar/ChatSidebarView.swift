@@ -2,6 +2,9 @@ import SwiftUI
 
 /// The searchable chat list with its filter and Settings controls.
 struct ChatSidebarView: View {
+    /// Bumped by Search Chats (⌘F) to focus the search field.
+    var searchFocusRequest = 0
+
     @Environment(ChatStore.self) private var chatStore
 
     @State private var showingSettings = false
@@ -21,6 +24,10 @@ struct ChatSidebarView: View {
             // Search runs as you type; the Search key only puts the keyboard
             // away to read the results.
             .onSubmit(of: .search) { isSearchFocused = false }
+            .onChange(of: searchFocusRequest) {
+                isSearchPresented = true
+                isSearchFocused = true
+            }
             #if os(iOS)
             // Clear search focus when opening a result so returning to the
             // sidebar doesn't restore its keyboard. Message results can also

@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var usesThreadDetailColumn = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
+    @State private var searchFocusRequest = 0
 
     var body: some View {
         Group {
@@ -17,7 +18,7 @@ struct ContentView: View {
                     columnVisibility: $columnVisibility,
                     preferredCompactColumn: $preferredCompactColumn
                 ) {
-                    ChatSidebarView()
+                    ChatSidebarView(searchFocusRequest: searchFocusRequest)
                         .navigationSplitViewColumnWidth(min: 280, ideal: 340)
                 } detail: {
                     NavigationStack {
@@ -68,6 +69,11 @@ struct ContentView: View {
                 #endif
                 .onChange(of: chatStore.chatNavigationID) {
                     preferredCompactColumn = .detail
+                }
+                .focusedSceneValue(\.searchChats) {
+                    columnVisibility = .all
+                    preferredCompactColumn = .sidebar
+                    searchFocusRequest += 1
                 }
             }
         }
