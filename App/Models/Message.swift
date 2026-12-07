@@ -53,7 +53,8 @@ struct Message: Identifiable, Codable, Equatable, Sendable {
     /// pending decryption, rather than text the sender wrote.
     let isNotice: Bool?
     /// How far an outgoing message got past the homeserver, as its bridge
-    /// reported. Nil when no bridge reported on it.
+    /// reported, or sent when the user sent it in the network's own app.
+    /// Nil when no bridge reported on it.
     let deliveryStatus: MessageDeliveryStatus?
     /// The bridge's explanation of a failed delivery, when it gave one.
     let deliveryError: String?

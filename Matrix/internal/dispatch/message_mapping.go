@@ -38,6 +38,9 @@ func (s *Dispatcher) mapEventToMessage(evt *database.Event, members map[string]w
 		LinkedMessageID: string(nonFallbackReplyTo(evt)),
 		Reactions:       reactions[evt.ID],
 	}
+	if message.IsSender && sentFromNetwork(evt) {
+		message.DeliveryStatus = wire.DeliveryStatusSent
+	}
 	if root := threadRootOf(evt); root != "" {
 		message.ThreadRootID = string(root)
 		message.IsThreadBroadcast = isThreadBroadcast(evt)

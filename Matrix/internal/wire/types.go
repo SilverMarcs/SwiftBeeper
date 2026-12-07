@@ -154,8 +154,9 @@ type Message struct {
 	IsNotice bool `json:"isNotice,omitempty"`
 	// Thread summarizes the replies to this message; nil when it has none.
 	Thread *ThreadSummary `json:"thread,omitempty"`
-	// DeliveryStatus is the bridge's latest report on an outgoing message;
-	// empty when no bridge reported on it.
+	// DeliveryStatus is the bridge's latest report on an outgoing message, or
+	// sent for one the user sent in the network's own app; empty when no
+	// bridge reported on it.
 	DeliveryStatus DeliveryStatus `json:"deliveryStatus,omitempty"`
 	// DeliveryError is the bridge's explanation of a failed delivery, when
 	// it gave one.
@@ -173,7 +174,8 @@ type Message struct {
 type DeliveryStatus string
 
 const (
-	// DeliveryStatusSent means the bridge handed it to the network.
+	// DeliveryStatusSent means the bridge handed it to the network, or the
+	// user sent it in the network's own app.
 	DeliveryStatusSent DeliveryStatus = "sent"
 	// DeliveryStatusDelivered means the recipient's device confirmed it.
 	DeliveryStatusDelivered DeliveryStatus = "delivered"

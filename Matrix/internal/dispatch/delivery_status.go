@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/tidwall/gjson"
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -95,4 +96,17 @@ func (r *deliveryReport) result() (wire.DeliveryStatus, string) {
 		return wire.DeliveryStatusDelivered, ""
 	}
 	return r.status, r.err
+}
+
+// doublePuppetKey marks content a bridge copied from the network on a user's
+// behalf. It is mautrix's appservice.DoublePuppetKey; that package pulls in
+// dependencies the core doesn't otherwise need.
+const doublePuppetKey = "fi.mau.double_puppet_source"
+
+// sentFromNetwork reports whether the user sent the message on the network
+// itself, such as in the Slack app, and the bridge copied it into the chat
+// through double puppeting. It is already on the network, so no bridge
+// reports on it, and it counts as sent.
+func sentFromNetwork(evt *database.Event) bool {
+	return gjson.GetBytes(eventContent(evt), gjson.Escape(doublePuppetKey)).Exists()
 }
