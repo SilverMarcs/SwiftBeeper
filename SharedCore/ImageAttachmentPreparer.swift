@@ -3,19 +3,21 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// Prepares static images for messaging without decoding the full-resolution
-/// source on the main actor. Images already below the byte limit pass through
-/// unchanged, as do animated images whose frames must be preserved. Otherwise
-/// the image is re-encoded at shrinking sizes and qualities until it fits,
-/// falling back to the smallest attempt if it never does.
+/// source on the main actor. Images in a format networks take and already
+/// below the byte limit pass through unchanged, as do animated images whose
+/// frames must be preserved. Any other format, such as the TIFF some Mac apps
+/// copy, is converted to PNG: Slack's bridge refuses it as unsupported media.
+/// Images over the limit are re-encoded at shrinking sizes and qualities
+/// until they fit, falling back to the smallest attempt if they never do.
 nonisolated enum ImageAttachmentPreparer {
     private static let maximumByteCount = 1024 * 1024
     private static let initialMaximumPixelSize = 2_048
 
+    /// Image formats sent as they are. Anything else is converted to PNG.
+    private static let sendableTypes: [UTType] = [.jpeg, .png, .gif, .webP, .heic, .heif]
+
     static func prepare(_ attachment: PendingAttachment) async -> PendingAttachment {
-        guard attachment.mimeType.hasPrefix("image/"),
-              attachment.fileData.count > maximumByteCount else {
-            return attachment
-        }
+        guard attachment.mimeType.hasPrefix("image/") else { return attachment }
 
         return await Task.detached(priority: .userInitiated) {
             prepareSynchronously(attachment)
@@ -28,7 +30,14 @@ nonisolated enum ImageAttachmentPreparer {
             kCGImageSourceShouldAllowFloat: false
         ] as CFDictionary
         guard let source = CGImageSourceCreateWithData(attachment.fileData as CFData, sourceOptions),
-              CGImageSourceGetCount(source) == 1,
+              let sourceType = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }) else {
+            return attachment
+        }
+        let needsConversion = !sendableTypes.contains { sourceType.conforms(to: $0) }
+        guard needsConversion || attachment.fileData.count > maximumByteCount else { return attachment }
+
+        // A converted multi-page TIFF sends its first page.
+        guard needsConversion || CGImageSourceGetCount(source) == 1,
               let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = sourceProperties[kCGImagePropertyPixelWidth] as? Int,
               let height = sourceProperties[kCGImagePropertyPixelHeight] as? Int else {
@@ -38,7 +47,7 @@ nonisolated enum ImageAttachmentPreparer {
         let sourceMaximumPixelSize = max(width, height)
         guard sourceMaximumPixelSize > 0 else { return attachment }
 
-        let destinationType = preferredDestinationType(for: source)
+        let destinationType = preferredDestinationType(for: sourceType, needsConversion: needsConversion)
         let outputType = UTType(destinationType as String)
         let outputMimeType = outputType?.preferredMIMEType ?? attachment.mimeType
         let outputFileName = preparedFileName(
@@ -48,6 +57,15 @@ nonisolated enum ImageAttachmentPreparer {
 
         func prepared(_ data: Data) -> PendingAttachment {
             PendingAttachment(id: attachment.id, fileData: data, fileName: outputFileName, mimeType: outputMimeType)
+        }
+
+        // A converted image keeps its full size when that fits. The loop
+        // below starts there for anything smaller.
+        if needsConversion, sourceMaximumPixelSize > initialMaximumPixelSize,
+           let image = makeThumbnail(from: source, maximumPixelSize: sourceMaximumPixelSize),
+           let encoded = encode(image, type: destinationType, quality: 1),
+           encoded.count <= maximumByteCount {
+            return prepared(encoded)
         }
 
         var maximumPixelSize = min(sourceMaximumPixelSize, initialMaximumPixelSize)
@@ -73,7 +91,8 @@ nonisolated enum ImageAttachmentPreparer {
             maximumPixelSize = Int(Double(maximumPixelSize) * 0.8)
         }
 
-        guard let smallestResult, smallestResult.count < attachment.fileData.count else {
+        // A converted image never falls back to its original format.
+        guard let smallestResult, needsConversion || smallestResult.count < attachment.fileData.count else {
             return attachment
         }
         return prepared(smallestResult)
@@ -90,11 +109,13 @@ nonisolated enum ImageAttachmentPreparer {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
     }
 
-    private static func preferredDestinationType(for source: CGImageSource) -> CFString {
-        let fallback = UTType.jpeg.identifier as CFString
-        guard let sourceType = CGImageSourceGetType(source) else { return fallback }
+    /// PNG for a format networks don't take; otherwise the source's own
+    /// format, or JPEG when ImageIO can't write it.
+    private static func preferredDestinationType(for sourceType: UTType, needsConversion: Bool) -> CFString {
+        if needsConversion { return UTType.png.identifier as CFString }
         let writableTypes = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
-        return writableTypes.contains(sourceType as String) ? sourceType : fallback
+        let type = writableTypes.contains(sourceType.identifier) ? sourceType : .jpeg
+        return type.identifier as CFString
     }
 
     private static func compressionQualities(for type: CFString) -> [Double] {
