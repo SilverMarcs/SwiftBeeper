@@ -26,6 +26,11 @@ final class TimelineLabController {
         return source
     }
 
+    /// The chat on top, which the composer sends to.
+    var currentSource: TimelineLabSource? {
+        path.last.flatMap { sources[$0] }
+    }
+
     func pop() {
         guard let key = path.popLast() else { return }
         Task {

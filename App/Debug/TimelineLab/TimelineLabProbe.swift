@@ -23,7 +23,8 @@ enum TimelineLabProbe {
     private static var environment: [String: String] { ProcessInfo.processInfo.environment }
 
     static func run() async {
-        guard let cycles = Int(environment["RELAY_TIMELINE_LAB_CYCLES"] ?? "") ?? (environment["RELAY_TIMELINE_LAB_TYPING"] != nil ? 0 : nil) else { return }
+        guard let cycles = Int(environment["RELAY_TIMELINE_LAB_CYCLES"] ?? "")
+            ?? (["TYPING", "KBLOOP", "MENU", "FLIGHT", "TEXTCMP"].contains { environment["RELAY_TIMELINE_LAB_" + $0] != nil } ? 0 : nil) else { return }
         useSoftwareKeyboard()
         var generator = TimelineLabRandom(seed: UInt64(environment["RELAY_TIMELINE_LAB_SEED"] ?? "") ?? 7)
         let controller = TimelineLabController.shared
@@ -50,6 +51,115 @@ enum TimelineLabProbe {
                 source.receiveFromTyping(words: 8)
                 try? await Task.sleep(for: .seconds(2.5))
             }
+            log("DONE")
+            exit(0)
+        }
+        // RELAY_TIMELINE_LAB_KBLOOP=<n>: the keyboard shows and hides n
+        // times over a long chat, logging the composer's gap every frame.
+        if let loops = Int(environment["RELAY_TIMELINE_LAB_KBLOOP"] ?? "") {
+            let fixture = fixtures[0]
+            controller.open(fixture, loadDelay: .milliseconds(300))
+            try? await Task.sleep(for: .seconds(2))
+            await scrollToEnd()
+            GeometryTracker.shared.start(label: fixture.rawValue, until: CACurrentMediaTime() + Double(loops) * 2.6 + 1)
+            for loop in 0..<loops {
+                log("KB show \(loop)")
+                composerField()?.focus()
+                try? await Task.sleep(for: .seconds(1.3))
+                log("KB hide \(loop)")
+                composerField()?.resignFirstResponder()
+                try? await Task.sleep(for: .seconds(1.3))
+            }
+            log("DONE")
+            exit(0)
+        }
+        // RELAY_TIMELINE_LAB_MENU=1: with the keyboard up, the last
+        // message's menu opens and closes, holding for screenshots.
+        if environment["RELAY_TIMELINE_LAB_MENU"] != nil {
+            controller.open(fixtures[0], loadDelay: .milliseconds(300))
+            try? await Task.sleep(for: .seconds(2))
+            await scrollToEnd()
+            if environment["RELAY_TIMELINE_LAB_MENU_NOKB"] == nil {
+                composerField()?.focus()
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+            GeometryTracker.shared.start(label: "menu", until: CACurrentMediaTime() + 6)
+            log("HOLD kb")
+            try? await Task.sleep(for: .seconds(0.8))
+            log("MENU present \(presentLastMessageMenu())")
+            try? await Task.sleep(for: .seconds(0.3))
+            log("HOLD menu-early")
+            try? await Task.sleep(for: .seconds(1.2))
+            log("HOLD menu")
+            try? await Task.sleep(for: .seconds(0.8))
+            log("MENU dismiss")
+            dismissMenus()
+            try? await Task.sleep(for: .seconds(1.5))
+            log("HOLD after")
+            try? await Task.sleep(for: .seconds(0.8))
+            log("DONE")
+            exit(0)
+        }
+        // RELAY_TIMELINE_LAB_FLIGHT=<text>: types the text in the composer
+        // and sends it, saving every frame of the window's lower half to
+        // Documents/flight-NNN.png while it flies.
+        if let text = environment["RELAY_TIMELINE_LAB_FLIGHT"] {
+            controller.open(fixtures[0], loadDelay: .milliseconds(300))
+            try? await Task.sleep(for: .seconds(2))
+            await scrollToEnd()
+            guard let editor = composerField() else {
+                log("FLIGHT no-composer")
+                exit(1)
+            }
+            editor.focus()
+            try? await Task.sleep(for: .seconds(1.3))
+            editor.insertText(text)
+            try? await Task.sleep(for: .seconds(0.8))
+            log("HOLD typed")
+            try? await Task.sleep(for: .seconds(0.8))
+            FrameRecorder.shared.start(frames: Int(environment["RELAY_TIMELINE_LAB_FLIGHT_FRAMES"] ?? "") ?? 50)
+            try? await Task.sleep(for: .milliseconds(60))
+            log("FLIGHT send")
+            editor.onReturn?()
+            if let mid = Double(environment["RELAY_TIMELINE_LAB_FLIGHT_MID"] ?? "") {
+                try? await Task.sleep(for: .seconds(mid))
+                log("HOLD mid")
+            }
+            try? await Task.sleep(for: .seconds(2))
+            log("HOLD landed")
+            try? await Task.sleep(for: .seconds(0.6))
+            log("DONE")
+            exit(0)
+        }
+        // RELAY_TIMELINE_LAB_TEXTCMP=1: for a few drafts, saves the editor
+        // as drawn on screen next to the flight's two pictures of its text
+        // (Documents/textcmp-<n>-{screen,rendered,drawn}.png).
+        if environment["RELAY_TIMELINE_LAB_TEXTCMP"] != nil {
+            controller.open(fixtures[0], loadDelay: .milliseconds(300))
+            try? await Task.sleep(for: .seconds(2))
+            guard let editor = composerField() else { exit(1) }
+            editor.focus()
+            try? await Task.sleep(for: .seconds(1.3))
+            editor.tintColor = .clear
+            let drafts = [
+                "Heads up 👋 the build on main is green again, so we can cut the release tonight once QA signs off 🚀",
+                "ok",
+                "مرحبا hello 你好 — naïve café office ﬁle, ½ done, 👨‍👩‍👧 family emoji and a URL https://example.com/a/very/long/path",
+                (1...14).map { "Line \($0) of a long draft that wraps and scrolls" }.joined(separator: "\n"),
+            ]
+            for (index, draft) in drafts.enumerated() {
+                editor.selectAll(nil)
+                editor.insertText(draft)
+                try? await Task.sleep(for: .seconds(0.8))
+                saveTextComparison(of: editor, name: "\(index)")
+            }
+            // At rest: the first line, cut off.
+            editor.selectAll(nil)
+            editor.insertText(drafts[0])
+            try? await Task.sleep(for: .seconds(0.5))
+            editor.resignFirstResponder()
+            try? await Task.sleep(for: .seconds(1.2))
+            saveTextComparison(of: editor, name: "rest")
             log("DONE")
             exit(0)
         }
@@ -286,7 +396,88 @@ enum TimelineLabProbe {
         return found.max { $0.bounds.height < $1.bounds.height }
     }
 
-    private static func composerField() -> ComposerEditor? {
+    private static func saveTextComparison(of editor: ComposerEditor, name: String) {
+        editor.layoutIfNeeded()
+        let frame = editor.convert(editor.bounds, to: nil)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = editor.traitCollection.displayScale
+        let screen = UIGraphicsImageRenderer(bounds: editor.bounds, format: format).image { context in
+            editor.layer.render(in: context.cgContext)
+        }
+        var start = CACurrentMediaTime()
+        let rendered = editor.renderedText(in: frame)?.image
+        let renderedTime = (CACurrentMediaTime() - start) * 1000
+        start = CACurrentMediaTime()
+        let drawn = editor.drawnText(in: frame)?.image
+        log(String(format: "TEXTCMP %@ time rendered %.2fms drawn %.2fms", name, renderedTime, (CACurrentMediaTime() - start) * 1000))
+        let pictures = [("screen", screen.cgImage), ("rendered", rendered), ("drawn", drawn)]
+        for (kind, image) in pictures {
+            guard let image else {
+                log("TEXTCMP \(name) \(kind) missing")
+                continue
+            }
+            try? UIImage(cgImage: image).pngData()?.write(to: URL.documentsDirectory.appending(path: "textcmp-\(name)-\(kind).png"))
+        }
+        log("TEXTCMP \(name) bounds \(editor.bounds) growing \(editor.isGrowing)")
+    }
+
+    /// Lab chats can open at their top; most modes start from the end.
+    private static func scrollToEnd() async {
+        guard let scrollView = currentTimeline() else { return }
+        for _ in 0..<2 {
+            scrollView.setContentOffset(CGPoint(x: 0, y: restingRange(of: scrollView).upperBound), animated: false)
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+    }
+
+    /// Opens the menu of the lowest message in view, as a long press would.
+    private static func presentLastMessageMenu() -> String {
+        guard let scrollView = currentTimeline(), let window = scrollView.window else { return "no-timeline" }
+        var anchors: [ReactionContextMenuBridge.AnchorView] = []
+        func walk(_ view: UIView) {
+            if let anchor = view as? ReactionContextMenuBridge.AnchorView, anchor.window != nil { anchors.append(anchor) }
+            view.subviews.forEach(walk)
+        }
+        walk(window)
+        let visible = scrollView.convert(scrollView.bounds, to: window).inset(by: UIEdgeInsets(top: 150, left: 0, bottom: 400, right: 0))
+        guard let anchor = anchors
+            .filter({ visible.contains(CGPoint(x: $0.convert($0.bounds, to: window).midX, y: $0.convert($0.bounds, to: window).midY)) })
+            .max(by: { $0.convert($0.bounds, to: window).midY < $1.convert($1.bounds, to: window).midY }) else { return "no-anchor of \(anchors.count)" }
+        var view: UIView? = anchor
+        while let current = view {
+            if let interaction = current.interactions.compactMap({ $0 as? UIContextMenuInteraction }).first {
+                let point = anchor.convert(CGPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: current)
+                let selector = NSSelectorFromString("_presentMenuAtLocation:")
+                guard interaction.responds(to: selector) else { return "no-selector" }
+                typealias Present = @convention(c) (NSObject, Selector, CGPoint) -> Void
+                unsafeBitCast(interaction.method(for: selector), to: Present.self)(interaction, selector, point)
+                return "ok"
+            }
+            view = current.superview
+        }
+        return "no-interaction"
+    }
+
+    private static func dismissMenus() {
+        guard let window = currentTimeline()?.window else { return }
+        func walk(_ view: UIView) {
+            for case let interaction as UIContextMenuInteraction in view.interactions { interaction.dismissMenu() }
+            view.subviews.forEach(walk)
+        }
+        walk(window)
+    }
+
+    static func composerAnchor() -> ComposerKeyboardAnchorView? {
+        guard let window = currentTimeline()?.window else { return nil }
+        func find(_ view: UIView) -> ComposerKeyboardAnchorView? {
+            if let anchor = view as? ComposerKeyboardAnchorView, !anchor.bounds.isEmpty { return anchor }
+            for subview in view.subviews { if let found = find(subview) { return found } }
+            return nil
+        }
+        return find(window)
+    }
+
+    static func composerField() -> ComposerEditor? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         func find(_ view: UIView) -> ComposerEditor? {
             if let text = view as? ComposerEditor, text.window != nil { return text }
@@ -307,6 +498,7 @@ private final class GeometryTracker: NSObject {
     private var until: CFTimeInterval = 0
     private var label = ""
     private var last = ""
+    private weak var composer: ComposerKeyboardAnchorView?
 
     func start(label: String, until: CFTimeInterval) {
         self.label = label
@@ -336,9 +528,18 @@ private final class GeometryTracker: NSObject {
             offset, drawnOffset, range.lowerBound, range.upperBound, range.upperBound - offset,
             scrollView.contentSize.height, scrollView.adjustedContentInset.top, scrollView.adjustedContentInset.bottom, x
         )
-        if line != last {
-            TimelineLabProbe.log("GEO \(label) " + line + (outside ? " OOR" : ""))
-            last = line
+        var gap = ""
+        if composer?.window == nil { composer = TimelineLabProbe.composerAnchor() }
+        if let composer,
+           let presented = composer.layer.presentation(),
+           let scrollPresented = scrollView.layer.presentation() {
+            let composerTop = presented.convert(presented.bounds, to: nil).minY
+            let contentEnd = scrollPresented.convert(CGPoint(x: 0, y: scrollView.contentSize.height), to: nil).y
+            gap = String(format: " gap %.1f", composerTop - contentEnd)
+        }
+        if line + gap != last {
+            last = line + gap
+            TimelineLabProbe.log("GEO \(label) " + line + gap + (outside ? " OOR" : ""))
         }
     }
 }

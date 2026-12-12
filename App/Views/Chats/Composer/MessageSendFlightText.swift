@@ -1,12 +1,13 @@
 import SwiftUI
 
 /// A flying bubble's text inside its fill: the draft's lines as the composer
-/// drew them, then the bubble's own. Both are pictures drawn once, which
-/// only move from frame to frame.
-struct MessageSendFlightText: View {
+/// drew them, then the bubble's own. Neither is laid out again from frame to
+/// frame; they only move.
+struct MessageSendFlightText<BubbleLines: View>: View {
     let frame: MessageSendFrame
-    /// The bubble's lines, and where the bubble is, in the layer.
-    let bubbleText: MessageSendPicture?
+    /// The bubble's lines, at the bubble's size.
+    let bubbleLines: BubbleLines
+    /// Where the bubble is, in the layer.
     let bubble: CGRect
     /// The composer's lines, where the composer drew them, in the layer.
     let composerText: MessageSendPicture?
@@ -19,8 +20,9 @@ struct MessageSendFlightText: View {
                         x: composerText.frame.minX + frame.composerTextOffset.width,
                         y: composerText.frame.minY + frame.composerTextOffset.height
                     )
-            } else if let bubbleText {
-                Image(decorative: bubbleText.image, scale: bubbleText.scale)
+            } else {
+                bubbleLines
+                    .frame(width: bubble.width, height: bubble.height, alignment: .topLeading)
                     .offset(x: bubble.minX + frame.textOffset.width, y: bubble.minY + frame.textOffset.height)
             }
         }

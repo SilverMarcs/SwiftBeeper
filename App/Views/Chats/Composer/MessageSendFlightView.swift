@@ -4,7 +4,8 @@ import SwiftUI
 /// narrowing to its side and rising into place with the text riding inside,
 /// taking the bubble's lines from the composer's on the way. Everything is
 /// measured against the real bubble's live position, so it lands exactly on
-/// it. The text is drawn once; each frame only moves it and reshapes the fill.
+/// it. The text is never laid out again; each frame only moves it and
+/// reshapes the fill.
 struct MessageSendFlightView: View {
     let flight: MessageSendFlight
     /// The real bubble, in the layer.
@@ -21,12 +22,19 @@ struct MessageSendFlightView: View {
         let source = flight.source
         let bubbleShape = ChatVisualStyle.bubbleShape(isOutgoing: true, joins: joins)
         let bubbleText = textAnchor(linedUpWith: source)
-        let picture = flight.bubbleText(
-            layouts: layouts,
-            origins: textOrigins.map { CGPoint(x: $0.x - bubble.minX, y: $0.y - bubble.minY) },
-            size: bubble.size,
-            scale: displayScale
-        )
+        let drawLines = { [flight, layouts, textOrigins, bubble, displayScale] in
+            flight.bubbleText(
+                layouts: layouts,
+                origins: textOrigins.map { CGPoint(x: $0.x - bubble.minX, y: $0.y - bubble.minY) },
+                size: bubble.size,
+                scale: displayScale
+            )
+        }
+        #if os(iOS)
+        let lines = MessageSendTextMirror(bubble: bubble.offsetBy(dx: layerOrigin.x, dy: layerOrigin.y), fallback: drawLines)
+        #else
+        let lines = drawLines().map { Image(decorative: $0.image, scale: $0.scale) }
+        #endif
         let composerText = source.text.map {
             MessageSendPicture(image: $0.image, frame: $0.frame.offsetBy(dx: -layerOrigin.x, dy: -layerOrigin.y))
         }
@@ -41,7 +49,7 @@ struct MessageSendFlightView: View {
             )
             ZStack(alignment: .topLeading) {
                 MessageSendFlightBubble(frame: frame.fill, cornerRadii: frame.cornerRadii)
-                MessageSendFlightText(frame: frame, bubbleText: picture, bubble: bubble, composerText: composerText)
+                MessageSendFlightText(frame: frame, bubbleLines: lines, bubble: bubble, composerText: composerText)
             }
         }
     }

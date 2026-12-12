@@ -65,18 +65,24 @@ final class TimelineLabSource: TimelineSource {
 
     /// Sending as `InputManager` does: an optimistic row first, replaced by
     /// the confirmed message once the core echoes it.
-    func send(_ text: String) {
+    @discardableResult
+    func send(_ text: String, onConfirm: ((OutgoingMessage, Message) -> Void)? = nil) -> OutgoingMessage {
         let row = OutgoingMessage(chatID: chat.id, text: text, attachments: [], replyToMessageID: nil)
         outgoing.append(row)
         Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(700))
+            // RELAY_TIMELINE_LAB_ECHO_MS: how long the echo takes.
+            let echo = Int(ProcessInfo.processInfo.environment["RELAY_TIMELINE_LAB_ECHO_MS"] ?? "") ?? 700
+            try? await Task.sleep(for: .milliseconds(echo))
             guard let self else { return }
-            self.outgoing.removeAll { $0.id == row.id }
-            self.messages.append(TimelineLabFixture.message(
+            let message = TimelineLabFixture.message(
                 index: self.nextSortKey, chatID: self.chat.id, isSender: true, text: text
-            ))
+            )
+            onConfirm?(row, message)
+            self.outgoing.removeAll { $0.id == row.id }
+            self.messages.append(message)
             self.nextSortKey += 1
         }
+        return row
     }
 
     // MARK: - TimelineSource

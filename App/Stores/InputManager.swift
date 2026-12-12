@@ -214,6 +214,17 @@ final class InputManager {
         guard !snapshot.text.isEmpty || !attachments.isEmpty else { return }
         // Read while the editor still shows the draft.
         let source = snapshot.text.isEmpty ? nil : origin?.source()
+        #if DEBUG
+        // The timeline lab's chats aren't Matrix rooms: send to the lab.
+        if TimelineLabController.isEnabled, let lab = TimelineLabController.shared.currentSource {
+            let row = lab.send(snapshot.text) { [sendAnimator] row, message in
+                sendAnimator.confirm(row.id, as: message)
+            }
+            composer.draft = ComposerDraft()
+            sendAnimator.begin(row, from: source)
+            return
+        }
+        #endif
         let outgoing = chatStore.sendMessage(
             text: snapshot.text,
             mentions: snapshot.mentions,

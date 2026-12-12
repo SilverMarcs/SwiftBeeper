@@ -11,19 +11,15 @@ final class ComposerKeyboardAnchorView: UIView {
     /// with `setNeedsCommitCallback()`: after SwiftUI has laid out and
     /// animated the composer for the frame being committed.
     var onCommit: (() -> Void)? {
-        get { hook.onDisplay }
-        set { hook.onDisplay = newValue }
+        get { hook.onCommit }
+        set { hook.onCommit = newValue }
     }
 
-    private let hook = DisplayHook()
-    private let hookLayer = CALayer()
+    private let hook = CommitCallbackLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        hookLayer.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
-        hookLayer.opacity = 0
-        hookLayer.delegate = hook
-        layer.addSublayer(hookLayer)
+        layer.addSublayer(hook)
     }
 
     required init?(coder: NSCoder) {
@@ -31,20 +27,7 @@ final class ComposerKeyboardAnchorView: UIView {
     }
 
     func setNeedsCommitCallback() {
-        hookLayer.setNeedsDisplay()
-    }
-
-    /// Runs `onDisplay` instead of drawing.
-    private final class DisplayHook: NSObject, CALayerDelegate {
-        var onDisplay: (() -> Void)?
-
-        func display(_ layer: CALayer) {
-            MainActor.assumeIsolated { onDisplay?() }
-        }
-
-        func action(for layer: CALayer, forKey event: String) -> (any CAAction)? {
-            NSNull()
-        }
+        hook.setNeedsCommitCallback()
     }
 }
 #endif

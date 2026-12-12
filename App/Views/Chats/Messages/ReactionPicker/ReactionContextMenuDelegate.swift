@@ -129,6 +129,26 @@ final class ReactionContextMenuDelegate: NSObject, UIContextMenuInteractionDeleg
         return originalDelegate.perform(selector, with: interaction, with: configuration)?.takeUnretainedValue() as? [UIView] ?? []
     }
 
+    /// Keeps the keyboard up under the timeline's menus, as Messages does, so
+    /// reacting or copying mid-draft doesn't drop the keyboard and move the
+    /// timeline twice. UIKit otherwise hides input views for menus on iPhone.
+    @objc(_contextMenuInteraction:styleForMenuWithConfiguration:)
+    func menuStyle(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration) -> NSObject? {
+        let selector = NSSelectorFromString("_contextMenuInteraction:styleForMenuWithConfiguration:")
+        var style: NSObject?
+        if let originalDelegate, originalDelegate.responds(to: selector) {
+            style = originalDelegate.perform(selector, with: interaction, with: configuration)?.takeUnretainedValue() as? NSObject
+        }
+        if style == nil, let type = NSClassFromString("_UIContextMenuStyle") as? NSObject.Type {
+            style = type.perform(NSSelectorFromString("defaultStyle"))?.takeUnretainedValue() as? NSObject
+        }
+        guard let style else { return nil }
+        if style.responds(to: NSSelectorFromString("setKeepsInputViewsVisible:")) {
+            style.setValue(true, forKey: "keepsInputViewsVisible")
+        }
+        return style
+    }
+
     private func target(at point: CGPoint, in view: UIView?) -> ReactionContextMenuBridge.AnchorView? {
         guard let view else { return nil }
         return anchors.allObjects.filter { anchor in
