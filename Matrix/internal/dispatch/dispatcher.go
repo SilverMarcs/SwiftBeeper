@@ -137,6 +137,8 @@ func (s *Dispatcher) Execute(ctx context.Context, action string, input json.RawM
 		return s.addReaction(ctx, input)
 	case "remove-reaction":
 		return s.removeReaction(ctx, input)
+	case "vote-poll":
+		return s.votePoll(ctx, input)
 	case "delete-message":
 		return s.deleteMessage(ctx, input)
 	case "set-message-bookmark":
@@ -176,6 +178,9 @@ func required(value, name string) (string, error) {
 
 // sqlSlots returns count comma-separated SQL placeholders.
 func sqlSlots(count int) string { return strings.TrimSuffix(strings.Repeat("?,", count), ",") }
+
+// sqlStrings lists constant strings as SQL literals, for an IN (...) list.
+func sqlStrings(values []string) string { return "'" + strings.Join(values, "','") + "'" }
 
 func randomID() string {
 	buf := make([]byte, 16)

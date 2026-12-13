@@ -17,11 +17,14 @@ enum TimelineLabFixture: String, CaseIterable, Identifiable {
     /// Text from one line to dozens mixed with photos of varied shapes,
     /// which load after their rows are first laid out.
     case media
+    /// Polls: open, voted, multiple choice and ended.
+    case polls
 
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 
     static func messages(for fixture: TimelineLabFixture, chatID: String) -> [Message] {
+        if fixture == .polls { return TimelineLabPolls.messages(chatID: chatID) }
         let seed = UInt64(allCases.firstIndex(of: fixture) ?? 0) + 1
         var generator = TimelineLabRandom(seed: seed &* 0x9E37_79B9_7F4A_7C15)
         let wordCounts: [Int]
@@ -48,6 +51,8 @@ enum TimelineLabFixture: String, CaseIterable, Identifiable {
                 default: Int.random(in: 1...10, using: &generator)
                 }
             }
+        case .polls:
+            wordCounts = []
         }
         return wordCounts.enumerated().map { index, words in
             message(index: index + 1, chatID: chatID, isSender: index % 3 == 1, words: words)

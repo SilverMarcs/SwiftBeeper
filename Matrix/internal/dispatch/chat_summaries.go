@@ -283,7 +283,7 @@ func (s *Dispatcher) syncedChatSummaries(complete *jsoncmd.SyncComplete, upserte
 // newestTimelineMessage is the room's newest message the main timeline shows
 // or, for a thread reply, that notified you; nil when none is stored.
 func (s *Dispatcher) newestTimelineMessage(ctx context.Context, roomID id.RoomID, me id.UserID) (*database.Event, error) {
-	events, err := s.queryEvents(ctx, timelineSelectBase+` AND (event.type IN ('m.room.message','m.sticker') OR event.decrypted_type IN ('m.room.message','m.sticker'))
+	events, err := s.queryEvents(ctx, timelineSelectBase+` AND (event.type IN (`+timelineMessageTypesSQL+`) OR event.decrypted_type IN (`+timelineMessageTypesSQL+`))
 		AND (relation_type IS NULL OR relation_type<>'m.replace') AND redacted_by IS NULL
 		AND (NOT `+hiddenThreadReplySQL+` OR (unread_type & 2 <> 0 AND sender<>?))
 		ORDER BY timeline.rowid DESC LIMIT 1`, roomID, me)

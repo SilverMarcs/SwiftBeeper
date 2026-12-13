@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A message's bubbles: its attachments and text, or its deleted form. The
+/// A message's bubbles: its attachments and text, its poll, or its deleted form. The
 /// context menu covers the whole stack; reactions sit below it, in the row.
 struct MessageContentView: View {
     let message: Message
@@ -30,6 +30,9 @@ struct MessageContentView: View {
                 .messageTextSelection(id: message.id)
                 .fixedSize(horizontal: false, vertical: true)
                 .messageBubbleChrome(isOutgoing: isOutgoing)
+            } else if let poll = message.poll {
+                PollMessageView(message: message, poll: poll, chat: chat)
+                    .modifier(TypingBubbleGeometry())
             } else {
                 ForEach((message.attachments ?? []).enumerated(), id: \.element.id) { index, attachment in
                     AttachmentView(attachment: attachment, message: message, chat: chat)

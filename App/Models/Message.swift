@@ -63,6 +63,9 @@ struct Message: Identifiable, Codable, Equatable, Sendable {
     /// The first link worth previewing when the bridge sent no preview. Its
     /// preview is fetched only when the message is shown; see `LinkPreviewLoader`.
     let linkPreviewURL: String?
+    /// A poll's options and votes; nil for any other message. `text` holds
+    /// its question.
+    var poll: Poll? = nil
 
     /// A thread reply that only the thread shows, not the main timeline.
     var isHiddenThreadReply: Bool {
@@ -90,7 +93,7 @@ struct Message: Identifiable, Codable, Equatable, Sendable {
         if let attachmentSummary {
             return attachmentSummary
         }
-        return "Deleted message"
+        return poll == nil || isDeleted == true ? "Deleted message" : "Poll"
     }
 
     /// What the attachments are, for previews of messages without a caption:
@@ -100,15 +103,16 @@ struct Message: Identifiable, Codable, Equatable, Sendable {
         attachments?.previewSummary
     }
 
-    /// SF Symbol for the attachments: their shared kind's, or a paperclip
-    /// when the kinds are mixed.
+    /// SF Symbol for previews: a poll's chart, or the attachments' shared
+    /// kind's, or a paperclip when the kinds are mixed.
     var attachmentSymbol: String? {
-        attachments?.previewSymbol
+        poll != nil ? Poll.symbol : attachments?.previewSymbol
     }
 
-    /// Redacted, or with nothing left to show (an empty body and no attachments).
+    /// Redacted, or with nothing left to show (an empty body, no attachments
+    /// and no poll).
     var isDeletedMessage: Bool {
-        isDeleted == true || (!hasText && (attachments ?? []).isEmpty)
+        isDeleted == true || (!hasText && (attachments ?? []).isEmpty && poll == nil)
     }
 
     var hasRetainedDeletedContent: Bool {

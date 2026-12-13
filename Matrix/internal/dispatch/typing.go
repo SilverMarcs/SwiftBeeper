@@ -89,7 +89,7 @@ func threadTypers(db *database.Database, roomID id.RoomID, userIDs []id.UserID) 
 			SELECT sender, type, timestamp, redacted_by, relation_type FROM event
 			WHERE room_id=? ORDER BY rowid DESC LIMIT ?)
 		WHERE sender IN (`+sqlSlots(len(args))+`) AND timestamp>? AND redacted_by IS NULL
-			AND type IN ('m.room.message','m.sticker','m.room.encrypted')
+			AND type IN ('m.room.encrypted',`+timelineMessageTypesSQL+`)
 			AND COALESCE(relation_type,'') NOT IN ('m.replace','m.annotation')
 		ORDER BY timestamp DESC`, append(append([]any{roomID, threadTypingScanLimit}, args...), cutoff)...)
 	if err != nil {

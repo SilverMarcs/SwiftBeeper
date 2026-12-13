@@ -41,7 +41,14 @@ struct MessageContextMenu: View {
                 }
             }
 
-            if !message.isDeletedMessage {
+            if let poll = message.poll, !poll.hasEnded, !poll.mySelections.isEmpty {
+                Button("Remove Vote", systemImage: "xmark.circle") {
+                    Task { await chatStore.votePoll(message.id, in: message.chatID, answerIDs: []) }
+                }
+            }
+
+            // Bridges can't forward polls.
+            if !message.isDeletedMessage, message.poll == nil {
                 Button("Forward", systemImage: "arrowshape.turn.up.right") {
                     forwardMessages(message, galleryMessages: galleryMessages)
                 }

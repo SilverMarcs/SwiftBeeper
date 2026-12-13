@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"relay/core/internal/polls"
 	"relay/core/internal/wire"
 )
 
@@ -163,7 +164,11 @@ func syncChanges(syncComplete *jsoncmd.SyncComplete, self id.UserID, metaChanged
 				}
 			case evt.RedactedBy != "":
 				messageIDs[string(evt.ID)] = struct{}{}
-			case evtType == event.EventMessage.Type || evtType == event.EventSticker.Type || evtType == event.EventReaction.Type:
+				// A deleted vote or end changes its poll's tallies.
+				if (polls.IsResponse(evtType) || polls.IsEnd(evtType)) && evt.RelatesTo != "" {
+					messageIDs[string(evt.RelatesTo)] = struct{}{}
+				}
+			case isTimelineMessageType(evtType) || evtType == event.EventReaction.Type:
 				chatTouched = true
 				// Reactions and edits change the message they point at.
 				targetID := string(evt.ID)
@@ -177,6 +182,12 @@ func syncChanges(syncComplete *jsoncmd.SyncComplete, self id.UserID, metaChanged
 				// A reply changes its thread root's summary.
 				if root := threadRootOf(evt); root != "" {
 					messageIDs[string(root)] = struct{}{}
+				}
+			case polls.IsResponse(evtType) || polls.IsEnd(evtType):
+				// Votes and ends change the poll's tallies.
+				if evt.RelatesTo != "" {
+					chatTouched = true
+					messageIDs[string(evt.RelatesTo)] = struct{}{}
 				}
 			case evtType == event.BeeperMessageStatus.Type:
 				// A bridge's delivery report changes the message it reports on.

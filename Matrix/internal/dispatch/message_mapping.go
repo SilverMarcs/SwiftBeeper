@@ -12,18 +12,18 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"relay/core/internal/polls"
 	"relay/core/internal/wire"
 )
 
 var errSkipEvent = errors.New("skip event")
 
-// mapEventToMessage maps a message or sticker event; anything else, edits
-// included, returns errSkipEvent. members holds the senders' profiles by
-// user ID.
+// mapEventToMessage maps a message, sticker or poll event; anything else,
+// edits included, returns errSkipEvent. members holds the senders' profiles
+// by user ID. A poll's votes are counted separately, by applyPollVotes.
 func (s *Dispatcher) mapEventToMessage(evt *database.Event, members map[string]wire.User, reactions map[id.EventID][]wire.Reaction) (wire.Message, error) {
 	evtType := evt.GetType().Type
-	if evt.RelationType == event.RelReplace ||
-		(evtType != event.EventMessage.Type && evtType != event.EventSticker.Type) {
+	if evt.RelationType == event.RelReplace || !isTimelineMessageType(evtType) {
 		return wire.Message{}, errSkipEvent
 	}
 	message := wire.Message{
@@ -71,6 +71,15 @@ func applyStoredMessageContent(message *wire.Message, evt *database.Event, evtTy
 	message.IsNotice = content.MsgType == event.MsgNotice
 	message.Mentions = messageMentions(content.Mentions)
 
+	// A poll's body is a plain-text fallback listing its options; the
+	// question stands in for it, and the options render from Poll.
+	if polls.IsStart(evtType) {
+		if question, poll, ok := polls.Parse(evt.GetContent()); ok {
+			message.Poll = &poll
+			message.Text = question
+			return nil
+		}
+	}
 	if attachment, ok := messageAttachment(content, evtType); ok {
 		// One media part is currently mapped per event. Its identity survives
 		// a bridge edit replacing a Reel thumbnail with the actual video.

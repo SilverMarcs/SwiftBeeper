@@ -196,7 +196,7 @@ extension ChatStore {
     /// Own messages are editable for as long as the chat's bridge accepts
     /// edits, which differs by network and sometimes by chat.
     func canEdit(_ message: Message, in chat: Chat) -> Bool {
-        guard !message.isDeletedMessage, message.isSender, chat.noMessageEdits != true else { return false }
+        guard !message.isDeletedMessage, message.isSender, message.poll == nil, chat.noMessageEdits != true else { return false }
         guard let maxAge = chat.messageEditMaxAge else { return true }
         return Date.now.timeIntervalSince(message.timestamp) <= maxAge
     }
@@ -215,7 +215,7 @@ extension ChatStore {
         return connectedAccounts.first { $0.accountID == accountID }?.capabilities
     }
 
-    // MARK: - Reactions and deletion
+    // MARK: - Reactions, votes and deletion
 
     func addReaction(to messageID: String, in chatID: String, reactionKey: String, shortcode: String? = nil) async {
         do {
@@ -230,6 +230,19 @@ extension ChatStore {
             try await APIClient.removeReaction(chatID: chatID, messageID: messageID, reactionKey: reactionKey)
         } catch {
             handleMessageError(error)
+        }
+    }
+
+    /// Replaces the user's vote on a poll; no answers withdraws it. Returns
+    /// whether the vote was sent.
+    @discardableResult
+    func votePoll(_ messageID: String, in chatID: String, answerIDs: [String]) async -> Bool {
+        do {
+            try await APIClient.votePoll(chatID: chatID, messageID: messageID, answerIDs: answerIDs)
+            return true
+        } catch {
+            handleMessageError(error)
+            return false
         }
     }
 

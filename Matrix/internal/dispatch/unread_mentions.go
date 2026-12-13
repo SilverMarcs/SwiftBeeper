@@ -73,7 +73,7 @@ func (s *Dispatcher) listUnreadMentions(ctx context.Context, input json.RawMessa
 		FROM event edit WHERE edit.rowid=event.last_edit_rowid AND edit.redacted_by IS NULL
 		AND edit.room_id=event.room_id AND edit.sender=event.sender),event.decrypted,event.content)`
 	query := timelineSelectBase + ` AND timeline.rowid>? AND event.sender<>? AND event.redacted_by IS NULL
-		AND (event.type IN ('m.room.message','m.sticker') OR event.decrypted_type IN ('m.room.message','m.sticker'))
+		AND (event.type IN (` + timelineMessageTypesSQL + `) OR event.decrypted_type IN (` + timelineMessageTypesSQL + `))
 		AND COALESCE(event.relation_type,'')<>'m.replace'
 		AND EXISTS (SELECT 1 FROM json_each(` + mentionContent + `,'$."m.mentions".user_ids') WHERE value=?)
 		ORDER BY timeline.rowid ASC LIMIT ?`

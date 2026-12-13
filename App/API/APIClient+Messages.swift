@@ -104,6 +104,12 @@ extension APIClient {
         try await executeRaw("remove-reaction", arguments: ReactionArguments(chatID: chatID, messageID: messageID, reactionKey: reactionKey))
     }
 
+    /// Replaces the user's vote on a poll; no answers withdraws it.
+    static func votePoll(chatID: String, messageID: String, answerIDs: [String]) async throws {
+        struct Arguments: Encodable { let chatID: String; let messageID: String; let answerIDs: [String] }
+        try await executeRaw("vote-poll", arguments: Arguments(chatID: chatID, messageID: messageID, answerIDs: answerIDs))
+    }
+
     static func deleteMessage(chatID: String, messageID: String) async throws {
         try await executeRaw("delete-message", arguments: MessageArguments(chatID: chatID, messageID: messageID))
     }

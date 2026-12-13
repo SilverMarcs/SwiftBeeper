@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"relay/core/internal/polls"
 	"relay/core/internal/wire"
 )
 
@@ -117,6 +118,7 @@ func (s *Dispatcher) listMessages(ctx context.Context, input json.RawMessage) (a
 	}
 
 	s.applyThreadSummaries(ctx, roomID, events, messages)
+	s.applyPollVotes(ctx, roomID, messages)
 	s.applyDeliveryStatuses(ctx, roomID, messages)
 
 	output := wire.ListMessagesOutput{
@@ -170,22 +172,30 @@ func (s *Dispatcher) loadServerHistory(ctx context.Context, input json.RawMessag
 	}
 }
 
-// isHistoryMessage reports a message or sticker the main timeline shows,
-// excluding edits and thread replies. Encrypted events count even before their
-// keys arrive, so missing keys cannot keep pagination running through the
-// whole room.
+// isHistoryMessage reports a message, sticker or poll the main timeline
+// shows, excluding edits and thread replies. Encrypted events count even
+// before their keys arrive, so missing keys cannot keep pagination running
+// through the whole room.
 func isHistoryMessage(evt *database.Event) bool {
-	switch evt.Type {
-	case event.EventMessage.Type, event.EventSticker.Type, event.EventEncrypted.Type:
-		return evt.RelationType != event.RelReplace && !isHiddenThreadReply(evt)
-	}
-	return false
+	return (isTimelineMessageType(evt.Type) || evt.Type == event.EventEncrypted.Type) &&
+		evt.RelationType != event.RelReplace && !isHiddenThreadReply(evt)
+}
+
+// timelineMessageTypes are the event types the timeline shows as messages.
+var timelineMessageTypes = slices.Concat([]string{event.EventMessage.Type, event.EventSticker.Type}, polls.StartTypes)
+
+// timelineMessageTypesSQL lists timelineMessageTypes for `type IN (...)`
+// filters on plain and decrypted types.
+var timelineMessageTypesSQL = sqlStrings(timelineMessageTypes)
+
+func isTimelineMessageType(evtType string) bool {
+	return slices.Contains(timelineMessageTypes, evtType)
 }
 
 // timelineMessageSQL keeps the rows the main timeline shows. SQLite skips
 // state/reaction/edit rows, and thread replies not sent to the chat, before
 // materializing a page.
-const timelineMessageSQL = ` AND (event.type IN ('m.room.message','m.sticker') OR event.decrypted_type IN ('m.room.message','m.sticker')) AND (relation_type IS NULL OR relation_type<>'m.replace') AND NOT ` + hiddenThreadReplySQL
+var timelineMessageSQL = ` AND (event.type IN (` + timelineMessageTypesSQL + `) OR event.decrypted_type IN (` + timelineMessageTypesSQL + `)) AND (relation_type IS NULL OR relation_type<>'m.replace') AND NOT ` + hiddenThreadReplySQL
 
 // loadTimelineEvents reads up to one page plus one event older than before
 // (or the newest without one), newest first.
@@ -251,7 +261,7 @@ func (s *Dispatcher) loadTimelineAround(ctx context.Context, roomID id.RoomID, e
 // RecentRoomMessages returns the room's newest message-like events, including
 // undecrypted ones, newest first.
 func (s *Dispatcher) RecentRoomMessages(ctx context.Context, roomID id.RoomID, limit int) ([]*database.Event, error) {
-	return s.queryEvents(ctx, timelineSelectBase+` AND event.type IN ('m.room.encrypted','m.room.message','m.sticker') ORDER BY timeline.rowid DESC LIMIT ?`, roomID, limit)
+	return s.queryEvents(ctx, timelineSelectBase+` AND event.type IN ('m.room.encrypted',`+timelineMessageTypesSQL+`) ORDER BY timeline.rowid DESC LIMIT ?`, roomID, limit)
 }
 
 func (s *Dispatcher) queryEvents(ctx context.Context, query string, args ...any) ([]*database.Event, error) {

@@ -168,6 +168,34 @@ type Message struct {
 	// preview came with the message. The app fetches its preview with
 	// get-link-preview only when the message is shown.
 	LinkPreviewURL string `json:"linkPreviewURL,omitempty"`
+	// Poll is the options and votes of a poll; nil for any other message.
+	// Text holds its question.
+	Poll *Poll `json:"poll,omitempty"`
+}
+
+// Poll is a poll's options with everyone's current votes, counted as MSC3381
+// says: each voter's latest valid response from before the poll ended.
+type Poll struct {
+	// MaxSelections is how many options one voter may pick; 1 for a
+	// single-choice poll.
+	MaxSelections int          `json:"maxSelections"`
+	Answers       []PollAnswer `json:"answers"`
+	// IsUndisclosed hides the results until the poll ends.
+	IsUndisclosed bool `json:"isUndisclosed,omitempty"`
+	IsEnded       bool `json:"isEnded,omitempty"`
+	// MySelections are the answer IDs of the user's own counted vote.
+	MySelections []string `json:"mySelections"`
+	// VoterCount is how many people have a counted vote.
+	VoterCount int `json:"voterCount"`
+}
+
+// PollAnswer is one option with the people who currently pick it.
+type PollAnswer struct {
+	ID        string `json:"id"`
+	Text      string `json:"text"`
+	VoteCount int    `json:"voteCount"`
+	// Voters are the most recent voters first, at most a few.
+	Voters []User `json:"voters"`
 }
 
 // DeliveryStatus is how far an outgoing message got past the homeserver.

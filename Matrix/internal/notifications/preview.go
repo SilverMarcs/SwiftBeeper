@@ -16,6 +16,8 @@ import (
 	"maunium.net/go/mautrix/crypto/backup"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"relay/core/internal/polls"
 )
 
 // Credentials are the parts of the app's session the extension needs.
@@ -262,6 +264,9 @@ func notificationBody(ctx context.Context, cli *mautrix.Client, req Request, sen
 			return "", "", errors.New("reaction is not to your message")
 		}
 		return "Reacted " + reactionPreviewKey(reaction.RelatesTo.Key, content) + " to your message", target.ID, nil
+	}
+	if polls.IsStart(typ) {
+		return polls.Summary(content), "", nil
 	}
 	if typ != event.EventMessage.Type && typ != event.EventSticker.Type {
 		return "", "", errors.New("not a message")
