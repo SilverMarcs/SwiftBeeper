@@ -82,7 +82,7 @@ final class NotificationService {
         guard signedIn else {
             UNUserNotificationCenter.current().removeAllDeliveredNotifications()
             await UNUserNotificationCenter.current().removePendingReplyReminders()
-            try? NotificationCredentials.remove()
+            try? await NotificationCredentials.remove()
             seenMessages.removeAll()
             #if os(iOS)
             messageSounds.reset()
@@ -105,9 +105,9 @@ final class NotificationService {
             guard isSignedIn, !Task.isCancelled else { return }
             identity = try JSONDecoder().decode(PushIdentity.self, from: credentials)
             if identity?.backupKey.isEmpty == false {
-                try NotificationCredentials.save(credentials)
+                try await NotificationCredentials.save(credentials)
             } else {
-                try NotificationCredentials.remove()
+                try await NotificationCredentials.remove()
             }
             _ = try server()
             let center = UNUserNotificationCenter.current()
@@ -230,7 +230,7 @@ final class NotificationService {
         uploadedPreferences = nil
         do {
             try await removeRegistration()
-            try NotificationCredentials.remove()
+            try await NotificationCredentials.remove()
             await UNUserNotificationCenter.current().removePendingReplyReminders()
             identity = nil
             requestedAppleToken = false

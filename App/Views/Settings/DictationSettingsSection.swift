@@ -12,7 +12,7 @@ struct DictationSettingsSection: View {
                 .textInputAutocapitalization(.never)
                 #endif
                 .autocorrectionDisabled()
-            Button("Save API Key") { settings.save(key) }
+            Button("Save API Key") { Task { await settings.save(key) } }
                 .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines) == settings.apiKey)
             if let error = settings.error {
                 Text(error).foregroundStyle(.red)
@@ -22,6 +22,6 @@ struct DictationSettingsSection: View {
         } footer: {
             Text("Enables dictation in the composer using gpt-transcribe")
         }
-        .onAppear { key = settings.apiKey }
+        .onChange(of: settings.apiKey, initial: true) { key = settings.apiKey }
     }
 }

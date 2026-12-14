@@ -214,6 +214,12 @@ def prepare(version, output, *, build=None, ci=False, previous_feed=None):
             ["codesign", "-d", "--entitlements", ":-", str(bundle)], stderr=subprocess.DEVNULL))
         assert entitlements["com.apple.security.application-groups"] == ["J52QUTREBS.com.SilverMarcs.Relay"]
         assert not entitlements.get("com.apple.security.get-task-allow", False)
+    # Dictation and notification previews use the data protection keychain, which fails without these.
+    for bundle in (app, app / "Contents/PlugIns/NotificationService.appex"):
+        entitlements = plistlib.loads(subprocess.check_output(
+            ["codesign", "-d", "--entitlements", ":-", str(bundle)], stderr=subprocess.DEVNULL))
+        assert entitlements["com.apple.application-identifier"].startswith("J52QUTREBS.")
+        assert entitlements["keychain-access-groups"] == ["J52QUTREBS.com.SilverMarcs.Relay"]
     profile = plistlib.loads(subprocess.check_output(
         ["security", "cms", "-D", "-i", str(app / "Contents/embedded.provisionprofile")], stderr=subprocess.DEVNULL))
     assert profile.get("ProvisionsAllDevices") and not profile.get("ProvisionedDevices")

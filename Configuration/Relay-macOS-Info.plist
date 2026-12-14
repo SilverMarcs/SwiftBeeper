@@ -4,7 +4,7 @@
 <dict>
 	<key>RelayAppGroup</key>
 	<string>$(RELAY_APP_GROUP)</string>
-	<key>RelayNotificationKeychainGroup</key>
+	<key>RelayKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)com.SilverMarcs.Relay</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos and videos to attach to messages.</string>
