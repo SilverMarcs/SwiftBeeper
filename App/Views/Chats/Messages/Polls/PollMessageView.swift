@@ -16,11 +16,22 @@ struct PollMessageView: View {
     var body: some View {
         let shown = pendingSelections.map { poll.withMySelections($0) } ?? poll
         PollCardView(
-            question: message.visibleText,
             poll: shown,
-            displayedVoter: { chatStore.displayedParticipant($0, in: chat) }
-        ) { answer in
-            vote(shown.selections(toggling: answer.id, from: shown.mySelections))
+            displayedVoter: { chatStore.displayedParticipant($0, in: chat) },
+            onSelect: { answer in
+                vote(shown.selections(toggling: answer.id, from: shown.mySelections))
+            }
+        ) {
+            // Rendered like a text bubble, Markdown and all, on the card's
+            // neutral fill.
+            if let question = message.visibleText {
+                MessageTextView(
+                    text: question,
+                    isOutgoing: false,
+                    expansionID: message.id,
+                    isRoomMention: message.isRoomMention == true
+                )
+            }
         }
         .padding(.horizontal, ChatVisualStyle.bubbleHorizontalPadding)
         .padding(.vertical, ChatVisualStyle.bubbleVerticalPadding + 2)

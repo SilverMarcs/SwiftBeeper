@@ -2,22 +2,19 @@ import SwiftUI
 
 /// A poll as Messages draws one: the question over a stack of options, each
 /// tappable to vote, with how many picked it and who. Voting is the caller's.
-struct PollCardView: View {
-    let question: String?
+struct PollCardView<Question: View>: View {
     let poll: Poll
     /// How the chat draws a voter, such as with the user's own photo.
     var displayedVoter: (ChatParticipant) -> ChatParticipant = { $0 }
     /// Called with the answer tapped, until the poll ends.
     let onSelect: (PollAnswer) -> Void
+    /// The question, drawn by the caller like any message body.
+    @ViewBuilder let question: Question
 
     var body: some View {
         let leading = poll.hasEnded ? poll.leadingAnswerIDs : []
         VStack(alignment: .leading, spacing: 10) {
-            if let question {
-                Text(question)
-                    .chatFont(.headline)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            question
 
             VStack(spacing: 6) {
                 ForEach(poll.answers) { answer in
@@ -74,8 +71,8 @@ struct PollCardView: View {
     }
 
     #if os(macOS)
-    static let maxWidth: CGFloat = 300
+    private static var maxWidth: CGFloat { 300 }
     #else
-    static let maxWidth: CGFloat = 280
+    private static var maxWidth: CGFloat { 280 }
     #endif
 }
