@@ -11,6 +11,10 @@ import (
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 )
 
+// sdkUnsentMark is the send error the SDK gives its own sends' local echoes
+// (hicli/send.go). It isn't a failure, and it stays after the send succeeds.
+const sdkUnsentMark = "not sent"
+
 // sendWaiters lets a command wait for a message the SDK sends in the
 // background, keyed by its transaction ID.
 type sendWaiters struct {
@@ -58,7 +62,7 @@ func (w *sendWaiters) wait(ctx context.Context, cli *hicli.HiClient, sent *datab
 		if !strings.HasPrefix(string(current.ID), "~") {
 			return nil
 		}
-		if current.SendError != "" && current.SendError != "not sent" {
+		if current.SendError != "" && current.SendError != sdkUnsentMark {
 			return errors.New(current.SendError)
 		}
 	}

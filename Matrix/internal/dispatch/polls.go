@@ -20,8 +20,9 @@ const pollVoterSample = 3
 
 // pollRelationsQuery reads the responses and ends pointing at polls, oldest
 // first, with the SDK's event columns so rows scan into database.Event.
-// Local echoes count, so a vote shows as soon as it's cast. %s is the slots
-// for the polls' IDs.
+// Local echoes count, so a vote shows as soon as it's cast, and so do this
+// device's sent votes, which keep the SDK's unsent mark: only real send errors
+// leave a vote out. %s is the slots for the polls' IDs.
 var pollRelationsQuery = `
 	SELECT rowid, -1,
 	       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
@@ -29,7 +30,7 @@ var pollRelationsQuery = `
 	       megolm_session_id, decryption_error, send_error, reactions, last_edit_rowid, unread_type
 	FROM event
 	WHERE room_id = ? AND relation_type = 'm.reference' AND redacted_by IS NULL
-	  AND COALESCE(send_error,'') = ''
+	  AND COALESCE(send_error,'') IN (` + sqlStrings([]string{"", sdkUnsentMark}) + `)
 	  AND COALESCE(decrypted_type,type) IN (` + sqlStrings(slices.Concat(polls.ResponseTypes, polls.EndTypes)) + `)
 	  AND relates_to IN (%s)
 	ORDER BY timestamp, rowid`
