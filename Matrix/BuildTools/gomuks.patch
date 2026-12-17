@@ -312,7 +312,7 @@
 +++ b/pkg/hicli/pushrules.go
 @@ -13,0 +14 @@
 +	"github.com/tidwall/gjson"
-@@ -108,0 +110,14 @@
+@@ -108,0 +110,19 @@
 +// QuietThreadRuleID is Relay's push rule silencing Slack thread replies you
 +// don't follow. Such a reply stays out of the chat's timeline, so it isn't
 +// unread either and doesn't move the chat up, unless it was also sent to the
@@ -320,20 +320,26 @@
 +// decrypted event here can.
 +const QuietThreadRuleID = "com.silvermarcs.relay.slack_threads"
 +
-+// isQuietThreadReply reports whether the quiet thread rule caught evt: it is
++// QuietSuggestionsRuleID is Relay's push rule silencing Claude Duet's
++// suggested replies, which show under their message rather than as one, so
++// they aren't unread or move the chat up either.
++const QuietSuggestionsRuleID = "com.silvermarcs.relay.duet_suggestions"
++
++// isQuietThreadReply reports whether a quiet rule caught evt: it is
 +// someone else's message, but evaluating push rules left it not even unread.
 +func isQuietThreadReply(evt *database.Event, me id.UserID) bool {
 +	return evt.RelationType == event.RelThread && evt.Sender != me &&
 +		evt.GetNonPushUnreadType() != database.UnreadTypeNone && evt.UnreadType == database.UnreadTypeNone
 +}
 +
-@@ -114 +129 @@
+@@ -114 +134 @@
 -	should := h.PushRules.Load().GetMatchingRule(&pushRoom{
 +	rule := h.PushRules.Load().GetMatchingRule(&pushRoom{
-@@ -119 +134,5 @@
+@@ -119 +139,6 @@
 -	}, evt).GetActions().Should()
 +	}, evt)
-+	if rule != nil && rule.RuleID == QuietThreadRuleID && !gjson.GetBytes(evt.Content.VeryRaw, `com\.beeper\.broadcast_outside_thread`).Bool() {
++	if rule != nil && (rule.RuleID == QuietThreadRuleID || rule.RuleID == QuietSuggestionsRuleID) &&
++		!gjson.GetBytes(evt.Content.VeryRaw, `com\.beeper\.broadcast_outside_thread`).Bool() {
 +		return database.UnreadTypeNone
 +	}
 +	should := rule.GetActions().Should()

@@ -66,6 +66,8 @@ struct Message: Identifiable, Codable, Equatable, Sendable {
     /// A poll's options and votes; nil for any other message. `text` holds
     /// its question.
     var poll: Poll? = nil
+    /// Replies the sender offers to this message; nil once they expire.
+    var suggestedReplies: SuggestedReplies? = nil
 
     /// A thread reply that only the thread shows, not the main timeline.
     var isHiddenThreadReply: Bool {

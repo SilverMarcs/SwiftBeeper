@@ -249,15 +249,23 @@ func (s *Dispatcher) mapEvents(ctx context.Context, roomID id.RoomID, events []*
 			messages = append(messages, message)
 		}
 	}
+	s.applyRelatedEvents(ctx, roomID, events, messages)
+	return messages, nil
+}
+
+// applyRelatedEvents fills in what other events say about messages, which
+// were mapped from events.
+func (s *Dispatcher) applyRelatedEvents(ctx context.Context, roomID id.RoomID, events []*database.Event, messages []wire.Message) {
 	s.applyThreadSummaries(ctx, roomID, events, messages)
 	s.applyPollVotes(ctx, roomID, messages)
+	s.applySuggestedReplies(ctx, roomID, messages)
 	s.applyDeliveryStatuses(ctx, roomID, messages)
-	return messages, nil
 }
 
 // applyThreadSummaries sets Thread on every message that has replies. Local
 // replies are counted directly; the server's bundled count in the root's
-// unsigned data covers replies older than the local history.
+// unsigned data covers replies older than the local history. Suggested replies
+// aren't replies.
 func (s *Dispatcher) applyThreadSummaries(ctx context.Context, roomID id.RoomID, events []*database.Event, messages []wire.Message) {
 	summaries := s.loadThreadSummaries(ctx, roomID, events)
 	if len(summaries) == 0 {
@@ -291,7 +299,7 @@ func (s *Dispatcher) loadThreadSummaries(ctx context.Context, roomID id.RoomID, 
 		args := append([]any{roomID}, chunk...)
 		rows, err := cli.DB.Query(ctx, `SELECT relates_to,sender FROM event
 			WHERE room_id=? AND relation_type='m.thread' AND relates_to IN (`+sqlSlots(len(chunk))+`)
-			AND redacted_by IS NULL AND event_id LIKE '$%' ORDER BY timestamp DESC`, args...)
+			AND redacted_by IS NULL AND event_id LIKE '$%' AND NOT `+suggestedRepliesSQL+` ORDER BY timestamp DESC`, args...)
 		if err != nil {
 			return nil
 		}

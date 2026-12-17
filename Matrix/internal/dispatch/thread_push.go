@@ -38,6 +38,9 @@ const (
 	// gomuks keeps replies this rule silences out of unread counts and sorting.
 	threadSilenceRuleID    = hicli.QuietThreadRuleID
 	threadFollowRulePrefix = RelayRulePrefix + "thread."
+	// Silences Claude Duet's suggested replies, which come right after the
+	// message they answer; gomuks treats them like silenced thread replies.
+	suggestionsSilenceRuleID = hicli.QuietSuggestionsRuleID
 	// "started" or "followed"; the gateway lets either through a muted chat.
 	threadTweak = pushrules.PushActionTweak(RelayRulePrefix + "thread")
 	// When a followed thread was last active, in Unix milliseconds. Kept in
@@ -82,7 +85,7 @@ func (s *Dispatcher) ConfigureThreadNotifications(ctx context.Context, rules *pu
 	defer s.threads.mu.Unlock()
 	me := cli.Account.UserID
 	// Each pass fixes the first rule out of place; a settled account needs none.
-	for range 3 {
+	for range 4 {
 		fixed, err := s.fixThreadRuleOrder(ctx, rules, me)
 		if err != nil || !fixed {
 			if err != nil {
@@ -260,6 +263,7 @@ func (s *Dispatcher) fixThreadRuleOrder(ctx context.Context, rules *pushrules.Pu
 	}{
 		{threadStartedRuleID, threadRule{conditions: startedConditions(me), actions: threadActions("started")}},
 		{threadRoomMentionRuleID, threadRule{conditions: roomMentionConditions(), actions: notifyActions()}},
+		{suggestionsSilenceRuleID, threadRule{conditions: suggestionsConditions(), actions: pushrules.PushActionArray{}}},
 	} {
 		at, after := position(fixed.id), position(previous)
 		if at < 0 || at < after || !fixed.rule.matches(byID[fixed.id]) {
@@ -339,6 +343,16 @@ func roomMentionConditions() []*pushrules.PushCondition {
 func silenceConditions() []*pushrules.PushCondition {
 	return []*pushrules.PushCondition{
 		{Kind: pushrules.KindEventMatch, Key: "sender", Pattern: slackGhostPattern},
+		{Kind: pushrules.KindEventMatch, Key: relatesToTypeKey, Pattern: string(event.RelThread)},
+	}
+}
+
+// The Claude Duet bridge bot's thread messages: suggested replies. Claude's
+// approval requests come from its ghost and still notify. This only silences
+// the bot, so its place among the Slack rules doesn't matter.
+func suggestionsConditions() []*pushrules.PushCondition {
+	return []*pushrules.PushCondition{
+		{Kind: pushrules.KindEventMatch, Key: "sender", Pattern: string(duetBotID)},
 		{Kind: pushrules.KindEventMatch, Key: relatesToTypeKey, Pattern: string(event.RelThread)},
 	}
 }

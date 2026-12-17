@@ -238,7 +238,7 @@ func sortedNonBlankKeys(values map[string]struct{}) []string {
 // loadMessagesByID maps the given message IDs to complete messages, in the
 // order given, skipping any that don't map to a message. The roots of thread
 // replies among them follow, since a reply, its edit or its deletion changes
-// the root's summary.
+// the root's summary, as do the messages that suggested replies answer.
 func (s *Dispatcher) loadMessagesByID(chatID string, messageIDs []string) ([]wire.Message, error) {
 	ctx := context.Background()
 	roomID := id.RoomID(chatID)
@@ -251,18 +251,24 @@ func (s *Dispatcher) loadMessagesByID(chatID string, messageIDs []string) ([]wir
 	for _, messageID := range messageIDs {
 		requested[messageID] = true
 	}
-	var roots []string
-	for _, evt := range events {
-		if root := string(threadRootOf(evt)); root != "" && !requested[root] && !slices.Contains(roots, root) {
-			roots = append(roots, root)
+	var related []string
+	addRelated := func(eventID id.EventID) {
+		if relatedID := string(eventID); relatedID != "" && !requested[relatedID] && !slices.Contains(related, relatedID) {
+			related = append(related, relatedID)
 		}
 	}
-	if len(roots) > 0 {
-		rootEvents, err := s.loadRoomEventsByID(ctx, roomID, roots)
+	for _, evt := range events {
+		addRelated(threadRootOf(evt))
+		if isSuggestedReplies(evt) {
+			addRelated(suggestedRepliesTarget(evt))
+		}
+	}
+	if len(related) > 0 {
+		relatedEvents, err := s.loadRoomEventsByID(ctx, roomID, related)
 		if err != nil {
 			return nil, err
 		}
-		events = append(events, rootEvents...)
+		events = append(events, relatedEvents...)
 	}
 	messages, err := s.mapEvents(ctx, roomID, events)
 	if err != nil {
@@ -274,7 +280,7 @@ func (s *Dispatcher) loadMessagesByID(chatID string, messageIDs []string) ([]wir
 		byID[message.ID] = message
 	}
 	output := make([]wire.Message, 0, len(byID))
-	for _, messageID := range append(slices.Clone(messageIDs), roots...) {
+	for _, messageID := range append(slices.Clone(messageIDs), related...) {
 		if entry, ok := byID[messageID]; ok {
 			output = append(output, entry)
 		}

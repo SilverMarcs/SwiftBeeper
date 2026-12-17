@@ -15,9 +15,9 @@ extension TimelineEntry {
             || row.contains { $0.isForwarded == true }
     }
 
-    /// Whether the row shows something below its bubbles: reaction pills, a
-    /// thread's summary (in a thread, the "Also sent to" caption instead), or
-    /// a failed send's caption.
+    /// Whether the row shows something below its bubbles: reaction pills,
+    /// suggested replies, a thread's summary (in a thread, the "Also sent to"
+    /// caption instead), or a failed send's caption.
     static func breaksBubbleRunBelow(_ row: [Message], isThread: Bool) -> Bool {
         guard let message = row.first else { return false }
         if isThread {
@@ -25,6 +25,7 @@ extension TimelineEntry {
         } else if (message.thread?.replyCount ?? 0) > 0 {
             return true
         }
+        if message.suggestedReplies != nil { return true }
         if message.isSender, row.contains(where: { $0.deliveryStatus == .failed }) {
             return true
         }
