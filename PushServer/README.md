@@ -5,13 +5,6 @@ holds device registrations and one day of delivery IDs for retry and cross-devic
 seen-message suppression. A daily cron prunes delivery IDs. The Worker keeps no
 room preferences, messages, Matrix sessions or encryption keys.
 
-## TODO — Stage 2 · Simplify Matrix push rules
-
-Return to `event_id_only` once the extension can replace the custom mention
-and Slack thread tweaks. Verify encrypted mentions, thread participation,
-unread counts, chat ordering and cross-device behavior before removing rules.
-Matrix can suppress an event before it reaches the Worker.
-
 ## Upgrading from server-side filtering
 
 Enable Notification (NSE) Filtering and the Relay App Group for
@@ -19,10 +12,14 @@ Enable Notification (NSE) Filtering and the Relay App Group for
 the Developer ID profile in `RELAY_NOTIFICATION_PROFILE`. Verify the signed
 extension on iOS and macOS.
 
-Coordinate the switch on all installations. Upgrade and open Relay on each
-device before deploying this Worker. Older clients depend on the removed
-preference endpoint and cannot filter rooms locally. Until the Worker is
-updated, its old blocks still apply and it cannot flag followed threads.
+Upgrade and open Relay on every installation and deploy the matching Worker
+in the same rollout. Opening the new app registers that device for ID-only
+callbacks. Push rules are shared across devices. Older clients can reinstall
+legacy rules or depend on the old preference endpoint and exception flags.
+Until the old Worker is replaced, its stored blocks can hide eligible alerts.
+On each device, check a muted message, a personal mention, a followed Slack
+thread and a message seen on the other device. Check that quiet replies leave
+unread counts and chat order unchanged.
 After verifying delivery and the rollback window, remove the unused D1 table
 with `DROP TABLE IF EXISTS notification_blocks`. Fresh databases omit it.
 
@@ -84,17 +81,20 @@ The deploy command prints your public HTTPS Worker URL. `/health` returns
   "lang": "en",
   "append": true,
   "data": {
-    "url": "https://your-worker.workers.dev/_matrix/push/v1/notify"
+    "url": "https://your-worker.workers.dev/_matrix/push/v1/notify",
+    "format": "event_id_only"
   }
 }
 ```
 
-Matrix posts events to that URL. The random device pushkey authorizes
-forwarding without exposing the registration secret to Matrix. The Worker
-sends APNs a mutable alert with the room ID (`chatID`), event ID (`messageID`)
-and the `isMention` and `isFollowedThread` flags when applicable. The Worker
-rejects unknown or expired devices and returns a retryable error for transient
-APNs failures. It ignores count-only updates because opening Relay clears the badge.
+Relay requests the [Matrix ID-only callback](https://spec.matrix.org/latest/push-gateway-api/).
+The homeserver can send the event and room IDs, counts and device routing
+data without sender profiles or message bodies. The random device pushkey
+authorizes forwarding without exposing the registration secret to Matrix.
+The Worker ignores any extra content or tweaks and sends APNs a generic
+mutable alert with the room ID (`chatID`) and event ID (`messageID`).
+It rejects unknown or expired devices, returns a retryable error for transient
+APNs failures and skips count-only updates.
 
 ### On-device filtering
 
@@ -113,15 +113,30 @@ edits, redactions and reactions to other people's messages.
 Both gateway entry points share per-device event deduplication and APNs
 collapse IDs. Transient failures release their lease for Matrix to retry.
 
-Relay installs the account-level `com.silvermarcs.relay.mention` override ahead
-of room mutes, below the global master switch. It uses `m.mentions.user_ids`,
-requests the normal message push, and adds an exact mention tweak. Matrix push
-rules are shared with other clients on the same account. The app checks these
-rules at launch and when reconnecting notifications.
+### Matrix push rules
 
-Relay uses the standard Matrix callback for its mention and thread tweaks.
-The callback may include sender and room metadata and unencrypted content.
-The Worker ignores this content and never stores, logs or forwards it to APNs.
+Matrix still filters ordinary muted messages before sending pushes. Relay
+checks its account-wide overrides on launch and reconnect. It keeps the
+master switch first and checks personal mentions before Slack thread rules
+and room mutes. The same rules control local unread counts and chat order.
+An encrypted mention visible only after decryption can bypass a local mute
+if the event reaches the extension. The device cannot recover a push that
+the homeserver already suppressed.
+
+For Slack replies, the rules check threads you started, room-wide mentions,
+then threads you follow. Each follow keeps its existing rule ID and shared
+activity timestamp, expiring after 14 quiet days. The final
+`com.silvermarcs.relay.slack_threads` rule keeps other replies quiet.
+A reply also posted to the channel still counts toward room activity.
+
+For blocked rooms the extension verifies exceptions from the event itself.
+It checks personal mention IDs on the outer and decrypted event. For thread
+replies it checks the cached or fetched root author and, when needed, the
+specific account follow rule. This lets a follow on another device take effect
+without waiting for local sync. A room-wide mention alone cannot bypass a
+mute. If the extension cannot confirm an exception, the blocked room stays
+quiet. An exception verified before decryption fails can still deliver the
+original alert.
 
 The app requests notification permission after login and registers automatically
 at launch or when returning to the foreground. Settings has one Notifications
@@ -186,18 +201,6 @@ Optional `deviceID` selects one of your installations; otherwise it sends to all
 your registered devices. Optional `isMention: true` identifies a personal
 mention and bypasses room suppression. Use the original chat and message IDs
 so a direct send and a Matrix callback cannot become two notifications.
-
-Relay also manages Slack thread notifications with push rules, so a thread
-reply alerts only like it would in Slack: in a thread you started
-(`com.silvermarcs.relay.thread_started`, via the MSC3664 related-event
-condition), a thread you replied in (one `com.silvermarcs.relay.thread.*`
-rule per thread, removed after 14 quiet days), or with a mention. A final
-`com.silvermarcs.relay.slack_threads` rule silences every other Slack thread
-reply. The first two set a `com.silvermarcs.relay.thread` tweak of `started`
-or `followed`, which bypasses room suppression like a mention, so a thread
-you follow still alerts in a muted chat. `com.silvermarcs.relay.thread_room_mention`
-lets `@channel` and `@here` in a thread alert like in the channel itself,
-without bypassing room suppression.
 
 ## Local development
 

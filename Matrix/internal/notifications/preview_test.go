@@ -2,13 +2,19 @@ package notifications
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/id"
+	"maunium.net/go/mautrix/pushrules"
 )
 
 func TestNotificationFiltering(t *testing.T) {
@@ -22,9 +28,13 @@ func TestNotificationFiltering(t *testing.T) {
 		{"m.room.message", `{"m.relates_to":{"rel_type":"m.replace","event_id":"$old"}}`, true, false},
 		{"m.room.redaction", `{}`, true, false},
 	} {
-		_, _, err := notificationBody(context.Background(), nil, req, "@other:test", tc.typ, []byte(tc.content))
+		var decision Decision
+		err := decision.readMetadata([]byte(tc.content), req.UserID)
+		if err == nil {
+			_, _, err = notificationBody(context.Background(), nil, req, "@other:test", tc.typ, []byte(tc.content))
+		}
 		if (err != nil && !errors.Is(err, ErrSuppressed)) || errors.Is(err, ErrSuppressed) != tc.suppress ||
-			mentionsUser([]byte(tc.content), req.UserID) != tc.mention {
+			decision.MentionsMe != tc.mention {
 			t.Errorf("unexpected decision for %s %s: %v", tc.typ, tc.content, err)
 		}
 	}
@@ -63,5 +73,93 @@ func TestReactionNotification(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBlockedThreadDecisions(t *testing.T) {
+	// No key is available. Only an explicit exception may deliver the
+	// original alert. No sender, room or avatar lookups are necessary.
+	var following atomic.Bool
+	following.Store(true)
+	ruleID := ThreadFollowRuleID("$other")
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case "$mine":
+			fmt.Fprint(w, `{"event_id":"$mine","sender":"@me:test"}`)
+		case "$other":
+			fmt.Fprint(w, `{"event_id":"$other","sender":"@someone:test"}`)
+		case ruleID:
+			json.NewEncoder(w).Encode(pushrules.PushRule{Enabled: following.Load(), RuleID: ruleID,
+				Conditions: ThreadFollowConditions("$other"), Actions: pushrules.PushActionArray{{Action: pushrules.ActionNotify}}})
+		case "$started", "$followed", "$channel", "$mention":
+			msg := path.Base(r.URL.Path)
+			root, extra := "$other", ""
+			switch msg {
+			case "$started":
+				root = "$mine"
+			case "$channel":
+				extra = `,"m.mentions":{"room":true}`
+			case "$mention":
+				extra = `,"m.mentions":{"user_ids":["@me:test"]}`
+			}
+			fmt.Fprintf(w, `{"event_id":%q,"sender":"@slackgo_alice:test","type":"m.room.encrypted","content":{"algorithm":"m.megolm.v1.aes-sha2","m.relates_to":{"rel_type":"m.thread","event_id":%q}%s}}`, msg, root, extra)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	original := httpClient
+	httpClient = server.Client()
+	defer func() { httpClient = original }()
+	req := Request{Credentials: Credentials{Homeserver: server.URL, UserID: "@me:test", AccessToken: "test"}, RoomID: "!room:test", RoomBlocked: true, CacheDirectory: t.TempDir()}
+	for _, tc := range []struct {
+		event   id.EventID
+		root    id.EventID
+		mention bool
+	}{
+		{"$started", "$mine", false},
+		{"$followed", "$other", false},
+		{"$channel", "", false},
+		{"$mention", "$other", true},
+		{"$followed", "", false}, // Now disabled on another device.
+	} {
+		if tc.event == "$followed" && tc.root == "" {
+			following.Store(false)
+		}
+		req.EventID = tc.event
+		d, err := Fetch(context.Background(), req)
+		if tc.root == "" {
+			if !errors.Is(err, ErrSuppressed) {
+				t.Errorf("expected silence for %s: %+v %v", tc.event, d, err)
+			}
+		} else if err != nil || d == nil || d.Preview != nil || d.ThreadRootID != tc.root || d.MentionsMe != tc.mention || d.FollowedThread == tc.mention {
+			t.Errorf("wrong exception for %s: %+v %v", tc.event, d, err)
+		}
+	}
+}
+
+func TestEditSuppressedBeforePreview(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		typ := path.Base(r.URL.Path)
+		if !strings.Contains(r.URL.Path, "/event/") {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `{"event_id":%q,"sender":"@alice:test","type":%q,"content":{"m.relates_to":{"rel_type":"m.replace","event_id":"$old"},"m.mentions":{"user_ids":["@me:test"]}}}`, typ, typ)
+	}))
+	defer server.Close()
+	original := httpClient
+	httpClient = server.Client()
+	defer func() { httpClient = original }()
+	req := Request{Credentials: Credentials{Homeserver: server.URL, UserID: "@me:test", AccessToken: "test"}, RoomID: "!room:test"}
+	for _, typ := range []id.EventID{"m.room.encrypted", "m.poll.start"} {
+		req.EventID = typ
+		for _, blocked := range []bool{false, true} {
+			req.RoomBlocked = blocked
+			if _, err := Fetch(context.Background(), req); !errors.Is(err, ErrSuppressed) {
+				t.Errorf("edit %s blocked=%t: expected silence, got %v", typ, req.RoomBlocked, err)
+			}
+		}
 	}
 }

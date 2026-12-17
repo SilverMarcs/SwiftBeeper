@@ -95,8 +95,7 @@ async function unregister(env, id) {
   return json({ ok: true });
 }
 
-// Only pass along explicit Matrix exceptions. Generic highlights and high
-// priority can also mean replies, keywords or encrypted traffic.
+// Matrix sends IDs. Leave the alert text and any mute exceptions to the device.
 async function matrixPush(request, env) {
   const { notification: incoming } = await readJSON(request, 1048576);
   if (!incoming || !Array.isArray(incoming.devices) || incoming.devices.length > 100 ||
@@ -112,13 +111,8 @@ async function matrixPush(request, env) {
       ? await env.DEVICES.prepare("SELECT id, token, environment FROM devices WHERE pushkey = ?").bind(requested.pushkey).first() : null;
     if (!device) { rejected.push(requested.pushkey); continue; }
     // Ignore unread-count-only updates: opening Relay clears the local badge.
-    const isMention = requested.tweaks?.["com.silvermarcs.relay.mention"] === true;
-    const thread = requested.tweaks?.["com.silvermarcs.relay.thread"];
-    const isThread = thread === "started" || thread === "followed";
     if (!incoming.event_id || !incoming.room_id) continue;
-    const payload = notification("Relay", isMention ? "You were mentioned" : "New message",
-      incoming.room_id, incoming.event_id, isMention);
-    if (isThread) payload.isFollowedThread = true;
+    const payload = notification("Relay", "New message", incoming.room_id, incoming.event_id);
     const result = await deliver(env, device, payload);
     if (result === "expired") rejected.push(requested.pushkey);
     if (result === "failed") failed = true;

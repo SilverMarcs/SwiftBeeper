@@ -34,8 +34,9 @@ type Credentials struct {
 
 type Request struct {
 	Credentials
-	RoomID  id.RoomID  `json:"roomID"`
-	EventID id.EventID `json:"eventID"`
+	RoomID      id.RoomID  `json:"roomID"`
+	EventID     id.EventID `json:"eventID"`
+	RoomBlocked bool       `json:"roomBlocked"`
 	// Optional extension cache for presentation metadata and encrypted backups.
 	CacheDirectory string `json:"cacheDirectory"`
 }
@@ -49,10 +50,14 @@ type Preview struct {
 	Avatar        []byte        `json:"avatar,omitempty"`
 	Recipients    []Participant `json:"recipients,omitempty"`
 	TargetEventID id.EventID    `json:"targetEventID,omitempty"`
-	MentionsMe    bool          `json:"mentionsMe"`
-	// ThreadRootID is the thread a reply belongs to, which opening the
-	// notification shows over its chat.
-	ThreadRootID id.EventID `json:"threadRootID,omitempty"`
+}
+
+// Exceptions belong to the event, even when its preview is unavailable.
+type Decision struct {
+	Preview        *Preview   `json:"preview,omitempty"`
+	MentionsMe     bool       `json:"mentionsMe"`
+	FollowedThread bool       `json:"followedThread"`
+	ThreadRootID   id.EventID `json:"threadRootID,omitempty"`
 }
 
 type Participant struct {
@@ -72,7 +77,7 @@ var lastFetch atomic.Int64
 const idleConnectionLimit = 10 * time.Second
 
 // Fetch builds the preview for one notified event.
-func Fetch(ctx context.Context, req Request) (*Preview, error) {
+func Fetch(ctx context.Context, req Request) (*Decision, error) {
 	if req.RoomID == "" || req.EventID == "" || req.AccessToken == "" || !strings.HasPrefix(req.Homeserver, "https://") {
 		return nil, errors.New("invalid notification context")
 	}
@@ -90,7 +95,7 @@ func Fetch(ctx context.Context, req Request) (*Preview, error) {
 	if err != nil {
 		return nil, err
 	}
-	if evt.ID != req.EventID || (evt.RoomID != "" && evt.RoomID != req.RoomID) {
+	if evt == nil || evt.ID != req.EventID || (evt.RoomID != "" && evt.RoomID != req.RoomID) {
 		return nil, errors.New("event mismatch")
 	}
 	if evt.Sender == req.UserID || evt.Unsigned.RedactedBecause != nil {
@@ -98,11 +103,30 @@ func Fetch(ctx context.Context, req Request) (*Preview, error) {
 	}
 	content := evt.Content.VeryRaw
 	typ := evt.Type.Type
+	decision := &Decision{}
+	if err := decision.readMetadata(content, req.UserID); err != nil {
+		return nil, err
+	}
 	if typ == event.EventEncrypted.Type {
 		typ, content, err = decryptWithBackup(ctx, cli, req, evt.Sender, content, store)
-		if err != nil {
-			return nil, err
+		if err == nil {
+			if err := decision.readMetadata(content, req.UserID); err != nil {
+				return nil, err
+			}
 		}
+	}
+	if req.RoomBlocked && !decision.MentionsMe {
+		if decision.ThreadRootID != "" {
+			decision.FollowedThread = threadException(ctx, cli, store, req, evt, decision.ThreadRootID)
+		}
+		if !decision.FollowedThread {
+			return nil, ErrSuppressed
+		}
+	}
+	if err != nil {
+		// A verified outer mention or thread still merits the generic alert
+		// when the encrypted session has not reached the backup yet.
+		return decision, nil
 	}
 	body, targetEventID, err := notificationBody(ctx, cli, req, evt.Sender, typ, content)
 	if err != nil {
@@ -182,8 +206,7 @@ func Fetch(ctx context.Context, req Request) (*Preview, error) {
 	}
 	preview := &Preview{Title: truncate(title, 120), Body: truncate(body, 500),
 		SenderID: evt.Sender.String(), SenderName: truncate(sender, 120), IsGroup: isGroup,
-		Recipients: recipients, TargetEventID: targetEventID, MentionsMe: mentionsUser(content, req.UserID),
-		ThreadRootID: threadRoot(evt.Content.VeryRaw)}
+		Recipients: recipients, TargetEventID: targetEventID}
 	var extras sync.WaitGroup
 	extras.Add(1)
 	go func() {
@@ -198,32 +221,31 @@ func Fetch(ctx context.Context, req Request) (*Preview, error) {
 		}()
 	}
 	extras.Wait()
-	return preview, nil
+	decision.Preview = preview
+	return decision, nil
 }
 
-// threadRoot returns the thread a reply belongs to. Encryption leaves the
-// relation readable, so this is the event's outer content.
-func threadRoot(content json.RawMessage) id.EventID {
-	var parsed struct {
-		RelatesTo *event.RelatesTo `json:"m.relates_to"`
+// An encrypted event can expose relations and recipients outside the
+// ciphertext. Reject edits even when the backup key is missing, and also
+// check the decrypted content before formatting any event type.
+func (d *Decision) readMetadata(content json.RawMessage, me id.UserID) error {
+	var fields struct {
+		Relation event.RelatesTo `json:"m.relates_to"`
+		Mentions event.Mentions  `json:"m.mentions"`
 	}
-	if json.Unmarshal(content, &parsed) != nil || parsed.RelatesTo == nil || parsed.RelatesTo.Type != event.RelThread {
-		return ""
+	if err := json.Unmarshal(content, &fields); err != nil {
+		return err
 	}
-	return parsed.RelatesTo.EventID
-}
-
-// Use recipient metadata, never a name match or the generic highlight tweak
-// (which can also mean a reply or keyword). A mention is part of its message.
-func mentionsUser(content json.RawMessage, userID id.UserID) bool {
-	var message event.MessageEventContent
-	if userID == "" || json.Unmarshal(content, &message) != nil {
-		return false
+	switch fields.Relation.Type {
+	case event.RelReplace:
+		return ErrSuppressed
+	case event.RelThread:
+		if d.ThreadRootID == "" {
+			d.ThreadRootID = fields.Relation.EventID
+		}
 	}
-	if message.NewContent != nil {
-		message = *message.NewContent
-	}
-	return message.Mentions != nil && message.Mentions.Has(userID)
+	d.MentionsMe = d.MentionsMe || (me != "" && fields.Mentions.Has(me))
+	return nil
 }
 
 // notificationBody describes a message, or a reaction to one of the user's
@@ -242,7 +264,7 @@ func notificationBody(ctx context.Context, cli *mautrix.Client, req Request, sen
 		if err != nil {
 			return "", "", err
 		}
-		if target.ID != reaction.RelatesTo.EventID || target.Sender != req.UserID ||
+		if target == nil || target.ID != reaction.RelatesTo.EventID || target.Sender != req.UserID ||
 			(target.RoomID != "" && target.RoomID != req.RoomID) ||
 			(target.Type != event.EventMessage && target.Type != event.EventEncrypted && target.Type != event.EventSticker) {
 			return "", "", ErrSuppressed
@@ -258,9 +280,6 @@ func notificationBody(ctx context.Context, cli *mautrix.Client, req Request, sen
 	var message event.MessageEventContent
 	if err := json.Unmarshal(content, &message); err != nil {
 		return "", "", err
-	}
-	if message.RelatesTo != nil && message.RelatesTo.Type == event.RelReplace {
-		return "", "", ErrSuppressed
 	}
 	message.RemoveReplyFallback()
 	body := messageSummary(typ, &message)

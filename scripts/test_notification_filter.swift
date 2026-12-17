@@ -14,11 +14,13 @@ struct NotificationFilterTests {
         let rooms = ["archived": -1, "muted": now + 60_000, "expired": now - 1]
         try filter.saveRooms(JSONEncoder().encode(rooms))
 
-        let json = #"{"preview":{"title":"Sender","body":"Text","senderID":"@a","senderName":"A","isGroup":false,"mentionsMe":true}}"#
-        let mention = try JSONDecoder().decode(NotificationDecision.self, from: Data(json.utf8)).preview!
+        let json = #"{"preview":{"title":"Sender","body":"Text","senderID":"@a","senderName":"A","isGroup":false},"mentionsMe":true}"#
+        let mention = try JSONDecoder().decode(NotificationDecision.self, from: Data(json.utf8))
+        let thread = try JSONDecoder().decode(NotificationDecision.self, from: Data(#"{"followedThread":true,"threadRootID":"$root"}"#.utf8))
+        let missingKey = try JSONDecoder().decode(NotificationDecision.self, from: Data(#"{"mentionsMe":true}"#.utf8))
 
         func check(_ room: String, suppressed: Bool, flags: [String: Bool] = [:],
-                   preview: NotificationPreview? = nil, beforeFinish: () throws -> Void = {}) throws {
+                   decision: NotificationDecision? = nil, beforeFinish: () throws -> Void = {}) throws {
             let delivery = NotificationDelivery(filter: filter)
             let content = UNMutableNotificationContent()
             content.title = "Fallback"
@@ -35,7 +37,7 @@ struct NotificationFilterTests {
                     precondition(result.badge == nil && result.sound == nil && result.body.isEmpty && result.userInfo.isEmpty)
                 }
             }
-            if let preview { _ = delivery.prepare(preview) }
+            if let decision { _ = delivery.prepare(decision) }
             try beforeFinish()
             delivery.finish()
             delivery.finish(content: content)
@@ -47,9 +49,12 @@ struct NotificationFilterTests {
         try check("expired", suppressed: false)
         try check("muted", suppressed: false, flags: ["isFollowedThread": true])
         try check("muted", suppressed: false, flags: ["isMention": true])
-        try check("muted", suppressed: false, preview: mention)
-        try check("open", suppressed: true, preview: mention) { try filter.saveSeen(["event": now + 60_000]) }
+        try check("muted", suppressed: false, decision: mention)
+        try check("muted", suppressed: false, decision: missingKey)
+        try check("archived", suppressed: false, decision: thread)
+        try check("open", suppressed: true, decision: mention) { try filter.saveSeen(["event": now + 60_000]) }
         try check("muted", suppressed: true, flags: ["isFollowedThread": true])
+        try check("archived", suppressed: true, decision: thread)
         precondition(!filter.hasSeen(["messageID": "event", "originalEventID": "reaction"]))
         try filter.saveSeen(["event": now - 1])
         try check("open", suppressed: false)

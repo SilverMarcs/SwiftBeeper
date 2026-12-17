@@ -23,20 +23,25 @@ final class NotificationDelivery: Sendable {
     }
 
     /// Save decrypted text before the optional Siri donation can time out.
-    func prepare(_ preview: NotificationPreview) -> UNNotificationContent? {
+    func prepare(_ decision: NotificationDecision) -> UNNotificationContent? {
         state.withLock { value in
             guard let content = value.content else { return nil }
-            let isMention = preview.mentionsMe == true || content.userInfo["isMention"] as? Bool == true
-            content.title = preview.title
-            content.subtitle = preview.subtitle(isMention: isMention)
-            content.body = preview.body
+            let isMention = decision.mentionsMe == true || content.userInfo["isMention"] as? Bool == true
             content.userInfo["isMention"] = isMention
-            if let targetEventID = preview.targetEventID {
-                content.userInfo["originalEventID"] = content.userInfo["messageID"]
-                content.userInfo["messageID"] = targetEventID
-            }
-            if let threadRootID = preview.threadRootID {
+            if decision.followedThread == true { content.userInfo["isFollowedThread"] = true }
+            if let threadRootID = decision.threadRootID {
                 content.userInfo["threadRootID"] = threadRootID
+            }
+            if let preview = decision.preview {
+                content.title = preview.title
+                content.subtitle = preview.subtitle(isMention: isMention)
+                content.body = preview.body
+                if let targetEventID = preview.targetEventID {
+                    content.userInfo["originalEventID"] = content.userInfo["messageID"]
+                    content.userInfo["messageID"] = targetEventID
+                }
+            } else if isMention {
+                content.body = String(localized: "You were mentioned")
             }
             return content.copy() as? UNNotificationContent
         }

@@ -31,7 +31,7 @@ async function providerToken(env) {
 export function notification(title, body, chatID = "", messageID = "", isMention = false) {
   return {
     aps: { alert: { title, body }, sound: "default", badge: 1, "mutable-content": 1, "thread-id": chatID },
-    chatID, messageID, isMention,
+    chatID, messageID, ...(isMention ? { isMention } : {}),
   };
 }
 

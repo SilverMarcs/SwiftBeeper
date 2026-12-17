@@ -57,7 +57,11 @@ func TestPreviewCache(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, eventID := range ids {
-			plain := fmt.Sprintf(`{"room_id":"!room:test","type":"m.room.message","content":{"msgtype":"m.text","body":%q}}`, eventID)
+			mention := ""
+			if eventID == "$two" {
+				mention = `,"m.mentions":{"user_ids":["@me:test"]}`
+			}
+			plain := fmt.Sprintf(`{"room_id":"!room:test","type":"m.room.message","content":{"msgtype":"m.text","body":%q%s}}`, eventID, mention)
 			ciphertext, err := out.Encrypt([]byte(plain))
 			if err != nil {
 				t.Fatal(err)
@@ -105,11 +109,15 @@ func TestPreviewCache(t *testing.T) {
 		t.Helper()
 		req.EventID = eventID
 		calls.Store(0)
-		p, err := Fetch(context.Background(), req)
+		decision, err := Fetch(context.Background(), req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Title != "Group" || p.Body != string(eventID) || p.SenderName != "Alice" || len(p.Recipients) != 1 || p.Recipients[0].Name != "Bob" {
+		if decision.MentionsMe != (eventID == "$two") {
+			t.Fatalf("unexpected mention for %s", eventID)
+		}
+		p := decision.Preview
+		if p == nil || p.Title != "Group" || p.Body != string(eventID) || p.SenderName != "Alice" || len(p.Recipients) != 1 || p.Recipients[0].Name != "Bob" {
 			t.Fatalf("bad preview %+v", p)
 		}
 		if n := calls.Load(); n != want {
@@ -123,7 +131,13 @@ func TestPreviewCache(t *testing.T) {
 	if len(others) != 1 || others[0].Name != "Alice" {
 		t.Fatalf("wrong recipients for Bob: %+v", others)
 	}
-	check("$two", 1)
+	req.RoomBlocked = true
+	check("$two", 1) // The mention only exists inside the encrypted event.
+	req.EventID = "$one"
+	if _, err := Fetch(context.Background(), req); !errors.Is(err, ErrSuppressed) {
+		t.Fatalf("muted ordinary message was not suppressed: %v", err)
+	}
+	req.RoomBlocked = false
 	check("$clear", 1)
 	check("$three", 3)
 	files, err := filepath.Glob(filepath.Join(newCache(req).dir, "sessions", "*"))

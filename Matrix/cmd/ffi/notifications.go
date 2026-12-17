@@ -34,14 +34,14 @@ func RelayNotificationPreview(input *C.char) *C.char {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 22*time.Second)
 	defer cancel()
-	preview, err := notifications.Fetch(ctx, request)
+	decision, err := notifications.Fetch(ctx, request)
 	if errors.Is(err, notifications.ErrSuppressed) {
 		return C.CString(`{"suppress":true}`)
 	}
 	if err != nil {
 		return nil
 	}
-	data, err := json.Marshal(map[string]any{"preview": preview})
+	data, err := json.Marshal(decision)
 	if err != nil {
 		return nil
 	}

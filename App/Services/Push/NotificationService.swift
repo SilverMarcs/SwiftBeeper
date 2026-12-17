@@ -24,7 +24,6 @@ final class NotificationService {
     private(set) var isSignedIn = false
     @ObservationIgnored private var requestedAppleToken = false
     @ObservationIgnored private var notificationsAllowed = false
-    @ObservationIgnored private var identity: PushIdentity?
     @ObservationIgnored private var deviceToken: String?
     @ObservationIgnored private var registrationTask: Task<Void, Never>?
     @ObservationIgnored private var preferenceSyncTask: Task<Void, Error>?
@@ -88,7 +87,6 @@ final class NotificationService {
             messageSounds.reset()
             messageSounds.notificationSoundsAllowed = false
             #endif
-            identity = nil
             notificationsAllowed = false
             requestedAppleToken = false
             sharedPreferences = nil
@@ -104,12 +102,9 @@ final class NotificationService {
         do {
             let credentials = try await APIClient.notificationCredentials()
             guard isSignedIn, !Task.isCancelled else { return }
-            identity = try JSONDecoder().decode(PushIdentity.self, from: credentials)
-            if identity?.backupKey.isEmpty == false {
-                try await NotificationCredentials.save(credentials)
-            } else {
-                try await NotificationCredentials.remove()
-            }
+            // Even before key backup is ready, the extension can verify
+            // outer mentions and threads with the Matrix session.
+            try await NotificationCredentials.save(credentials)
             _ = try server()
             let center = UNUserNotificationCenter.current()
             var settings = await center.notificationSettings()
@@ -130,8 +125,8 @@ final class NotificationService {
                 }
                 return
             }
-            notificationsAllowed = true
             if force {
+                notificationsAllowed = false
                 registeredToken = nil
                 requestedAppleToken = false
                 sharedPreferences = nil
@@ -139,9 +134,10 @@ final class NotificationService {
             if sharedPreferences == nil { try await syncNotificationPreferences() }
             // Matrix decides which events reach the gateway in the first place.
             if !requestedAppleToken {
-                try await APIClient.configureMentionNotifications()
+                try await APIClient.configurePushRules()
                 guard isSignedIn, !Task.isCancelled else { return }
             }
+            notificationsAllowed = true
             if deviceToken != nil { enrollIfNeeded() }
             guard !requestedAppleToken else { return }
             requestedAppleToken = true
@@ -234,7 +230,7 @@ final class NotificationService {
             NotificationFilter.shared.clear()
             seenMessages.removeAll()
             await UNUserNotificationCenter.current().removePendingReplyReminders()
-            identity = nil
+            notificationsAllowed = false
             requestedAppleToken = false
             deviceToken = nil
             registeredToken = nil
@@ -261,7 +257,6 @@ final class NotificationService {
             while isSignedIn, notificationsAllowed, let token = deviceToken, token != registeredToken {
                 do {
                     try Task.checkCancellation()
-                    guard identity != nil else { return }
                     try await register(token: token)
                     try Task.checkCancellation()
                     registeredToken = token
@@ -312,11 +307,4 @@ final class NotificationService {
         guard let pushServer else { throw PushError.notConfigured }
         return pushServer
     }
-}
-
-/// The notification extension's decryption credentials, as the core reports them.
-private struct PushIdentity: Decodable {
-    let userID: String
-    let deviceID: String
-    let backupKey: String
 }

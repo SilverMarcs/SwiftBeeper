@@ -2,9 +2,9 @@ import Foundation
 
 /// Push delivery and notification actions.
 extension APIClient {
-    /// Ensure personal mentions can reach the gateway ahead of room mutes.
-    static func configureMentionNotifications() async throws {
-        try await executeRaw("configure-mention-notifications", arguments: EmptyArguments())
+    /// Keep personal mentions and Slack thread exceptions ahead of room mutes.
+    static func configurePushRules() async throws {
+        try await executeRaw("configure-push-rules", arguments: EmptyArguments())
     }
 
     /// What the notification extension needs to decrypt pushes, as JSON for

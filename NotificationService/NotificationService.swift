@@ -27,6 +27,7 @@ final class NotificationService: UNNotificationServiceExtension {
             delivery.finish()
             return
         }
+        input["roomBlocked"] = NotificationFilter.shared.blocksRoom(content.userInfo)
         input["roomID"] = roomID
         input["eventID"] = eventID
         input["cacheDirectory"] = URL.cachesDirectory.path
@@ -46,7 +47,7 @@ final class NotificationService: UNNotificationServiceExtension {
                 delivery.finish(content: UNNotificationContent())
                 return
             }
-            guard let preview = decision?.preview, let content = delivery.prepare(preview) else {
+            guard let decision, let content = delivery.prepare(decision), let preview = decision.preview else {
                 logger.error("Notification preview unavailable or request already completed")
                 delivery.finish()
                 return

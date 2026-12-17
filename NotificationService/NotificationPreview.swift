@@ -5,6 +5,11 @@ import Foundation
 struct NotificationDecision: Decodable, Sendable {
     let suppress: Bool?
     let preview: NotificationPreview?
+    // These can survive a missing decryption key when the outer event
+    // already identifies a mention or a followed thread.
+    let mentionsMe: Bool?
+    let followedThread: Bool?
+    let threadRootID: String?
 }
 
 struct NotificationPreview: Decodable, Sendable {
@@ -21,9 +26,6 @@ struct NotificationPreview: Decodable, Sendable {
     let avatar: Data?
     let recipients: [Participant]?
     let targetEventID: String?
-    let mentionsMe: Bool?
-    /// The thread a reply belongs to; opening the notification shows it.
-    let threadRootID: String?
 
     func subtitle(isMention: Bool) -> String {
         if isMention {
