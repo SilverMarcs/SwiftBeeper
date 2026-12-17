@@ -4,7 +4,7 @@ import SwiftUI
 /// its end scrolls into view. Picking one opens its chat.
 struct MessageSearchSection: View {
     @Environment(ChatStore.self) private var chatStore
-    @AppStorage(ChatNetworkIcons.storageKey) private var showsNetworkIcons = true
+    @AppStorage(ChatNetworkIcons.storageKey, store: ChatNetworkIcons.store) private var showsNetworkIcons = true
 
     var body: some View {
         if let results = chatStore.messageSearchResults, !results.isEmpty {

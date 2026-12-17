@@ -237,19 +237,9 @@ final class ChatStore {
         return connectedAccounts.first { $0.accountID == accountID }
     }
 
-    /// The image badging each login's chat avatars: its workspace's icon on
-    /// networks like Slack, otherwise its network's logo. Logins with
-    /// neither, such as the Matrix account, are left out.
+    /// The image badging each login's chat avatars; see `Account.badgeImageURL`.
     var networkImageURLsByAccountID: [String: String] {
-        var urls: [String: String] = [:]
-        for account in connectedAccounts {
-            let url = [account.workspace?.imgURL, account.networkImgURL]
-                .lazy
-                .compactMap { $0?.trimmed }
-                .first { !$0.isEmpty }
-            if let url { urls[account.accountID] = url }
-        }
-        return urls
+        connectedAccounts.networkImageURLs
     }
 
     /// The bridged network name for a connected account, such as "WhatsApp".

@@ -22,6 +22,7 @@ struct RelayApp: App {
         URLProtocol.registerClass(MatrixURLProtocol.self)
         MatrixMedia.registerImageSource()
         PendingAttachmentImageSource.register()
+        ChatNetworkIcons.migrate()
         let notificationService = NotificationService()
         let chatStore = ChatStore(realtimeService: RealtimeService(), notificationService: notificationService)
         let inputManager = InputManager(chatStore: chatStore)

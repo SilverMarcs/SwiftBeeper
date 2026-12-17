@@ -6,7 +6,7 @@ struct SettingsView: View {
     @Environment(SessionStore.self) private var sessionStore
     @AppStorage("autoplay") private var autoplay = true
     @AppStorage("muteOnPlay") private var muteOnPlay = false
-    @AppStorage(ChatNetworkIcons.storageKey) private var showsNetworkIcons = true
+    @AppStorage(ChatNetworkIcons.storageKey, store: ChatNetworkIcons.store) private var showsNetworkIcons = true
 
     var body: some View {
         NavigationStack {

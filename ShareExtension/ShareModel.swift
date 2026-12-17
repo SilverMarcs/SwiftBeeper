@@ -18,8 +18,10 @@ final class ShareModel {
     @ObservationIgnored private let suggestedChatID: String?
     @ObservationIgnored private let complete: () -> Void
     @ObservationIgnored private let cancelRequest: () -> Void
-    /// Set once the share sheet is on its way out, so nothing reopens the store.
+    /// Set once the share sheet is on its way out.
     @ObservationIgnored private var isFinishing = false
+    /// Taking the store from the app, which closing the sheet cuts short.
+    @ObservationIgnored private var opening: Task<Void, any Error>?
 
     init(
         providers: [NSItemProvider],
@@ -52,8 +54,13 @@ final class ShareModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+        // Closed while the content loaded: taking the store now would leave it
+        // open with nothing to hand it back.
+        guard !isFinishing else { return }
+        let opening = Task { try await ShareStoreAccess.open() }
+        self.opening = opening
         do {
-            try await ShareStoreAccess.open()
+            try await opening.value
         } catch {
             picker.fail(error.localizedDescription)
             return
@@ -86,7 +93,8 @@ final class ShareModel {
     private func finish(_ action: () -> Void) async {
         guard !isFinishing else { return }
         isFinishing = true
-        picker.stop()
+        opening?.cancel()
+        _ = await opening?.result
         await ShareStoreAccess.close()
         action()
     }

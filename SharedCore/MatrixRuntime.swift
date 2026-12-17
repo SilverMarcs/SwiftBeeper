@@ -69,6 +69,9 @@ actor MatrixRuntime {
 
     /// Runs an encoded `MatrixCommand` off the actor and returns the core's result.
     func command(_ data: Data) async throws -> Data {
+        // A share that's ending takes no new work, such as another avatar,
+        // which would delay handing the store back or reopen it.
+        guard !Self.isShareExtension || !closesWhenIdle else { throw MatrixError.storeInUse }
         try start()
         runningCommands += 1
         defer {

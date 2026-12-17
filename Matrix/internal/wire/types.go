@@ -55,6 +55,10 @@ type SessionOutput struct {
 	Accounts []Account `json:"accounts"`
 }
 
+type AccountsOutput struct {
+	Accounts []Account `json:"accounts"`
+}
+
 type Participants struct {
 	HasMore bool   `json:"hasMore"`
 	Items   []User `json:"items"`

@@ -6,7 +6,7 @@ import Foundation
 nonisolated enum MatrixStore {
     /// macOS uses the team-prefixed form, which needs no provisioning profile
     /// entry; iOS requires the `group.` form.
-    private static var appGroup: String? {
+    static var appGroup: String? {
         Bundle.main.object(forInfoDictionaryKey: "RelayAppGroup") as? String
     }
 

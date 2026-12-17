@@ -1,9 +1,9 @@
 import Foundation
 
-struct PickerChatParticipant: Hashable, Decodable {
+struct ChatParticipant: Identifiable, Codable, Hashable, Sendable {
     let id: String
-    let fullName: String?
     let username: String?
+    let fullName: String?
     let imgURL: String?
     let isSelf: Bool?
 

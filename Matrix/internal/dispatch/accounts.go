@@ -56,8 +56,28 @@ type accountLookup struct {
 	roomAccounts map[id.RoomID]string
 }
 
-func (s *Dispatcher) getSession(ctx context.Context) (any, error) {
+// listAccounts returns every login with its logo and workspace, from the local
+// database alone, unlike a session, which asks the server for the profile.
+func (s *Dispatcher) listAccounts(ctx context.Context) (any, error) {
+	accounts, err := s.loadDetailedAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return wire.AccountsOutput{Accounts: accounts}, nil
+}
+
+func (s *Dispatcher) loadDetailedAccounts(ctx context.Context) ([]wire.Account, error) {
 	accounts, err := s.loadAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Logos and workspaces are only shown, so a failure leaves them out.
+	_ = s.fillNetworkDetails(ctx, accounts)
+	return accounts, nil
+}
+
+func (s *Dispatcher) getSession(ctx context.Context) (any, error) {
+	accounts, err := s.loadDetailedAccounts(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -75,8 +95,6 @@ func (s *Dispatcher) getSession(ctx context.Context) (any, error) {
 		user = newUser(string(cli.Account.UserID), profile.DisplayName, profile.AvatarURL.String(), "", true)
 	}
 
-	// Logos and workspaces are only shown, so a failure leaves them out.
-	_ = s.fillNetworkDetails(ctx, accounts)
 	return wire.SessionOutput{User: user, Accounts: accounts}, nil
 }
 

@@ -44,6 +44,7 @@ final class ShareViewController: PlatformViewController {
     }
 
     private func makeModel() -> ShareModel {
+        MatrixMedia.registerImageSource()
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         return ShareModel(
             providers: items.flatMap { $0.attachments ?? [] },

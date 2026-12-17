@@ -7,6 +7,7 @@ struct ChatPickerList<Composer: View>: View {
     /// What the loading error is titled, such as "Can’t Share".
     let failureTitle: String
     @ViewBuilder let composer: () -> Composer
+    @AppStorage(ChatNetworkIcons.storageKey, store: ChatNetworkIcons.store) private var showsNetworkIcons = true
 
     var body: some View {
         Group {
@@ -17,11 +18,16 @@ struct ChatPickerList<Composer: View>: View {
             case .failed(let message):
                 ContentUnavailableView(failureTitle, systemImage: "exclamationmark.bubble", description: Text(message))
             case .ready:
+                let networkImageURLs = showsNetworkIcons ? picker.networkImageURLs : [:]
                 List(picker.visibleChats) { chat in
                     Button {
                         picker.toggle(chat)
                     } label: {
-                        ChatPickerRow(picker: picker, chat: chat, isSelected: picker.isSelected(chat))
+                        ChatPickerRow(
+                            chat: chat,
+                            networkImageURL: chat.accountID.flatMap { networkImageURLs[$0] },
+                            isSelected: picker.isSelected(chat)
+                        )
                     }
                     .buttonStyle(.plain)
                 }
