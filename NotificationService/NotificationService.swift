@@ -14,6 +14,10 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         content.categoryIdentifier = NotificationCategory.message
+        if NotificationFilter.shared.hasSeen(content.userInfo) {
+            contentHandler(UNNotificationContent())
+            return
+        }
         delivery.begin(content: content, handler: contentHandler)
         guard let roomID = content.userInfo["chatID"] as? String,
               let eventID = content.userInfo["messageID"] as? String,
@@ -33,14 +37,23 @@ final class NotificationService: UNNotificationServiceExtension {
         let delivery = delivery
         let logger = logger
         Task.detached(priority: .userInitiated) {
-            let preview: NotificationPreview? = String(decoding: data, as: UTF8.self).withCString {
+            let decision: NotificationDecision? = String(decoding: data, as: UTF8.self).withCString {
                 guard let result = RelayNotificationPreview(UnsafeMutablePointer(mutating: $0)) else { return nil }
                 defer { RelayNotificationFree(result) }
-                return try? JSONDecoder().decode(NotificationPreview.self, from: Data(String(cString: result).utf8))
+                return try? JSONDecoder().decode(NotificationDecision.self, from: Data(String(cString: result).utf8))
             }
-            guard let preview, let content = delivery.prepare(preview) else {
+            if decision?.suppress == true {
+                delivery.finish(content: UNNotificationContent())
+                return
+            }
+            guard let preview = decision?.preview, let content = delivery.prepare(preview) else {
                 logger.error("Notification preview unavailable or request already completed")
                 delivery.finish()
+                return
+            }
+            // Avoid donating an interaction for a muted message.
+            if NotificationFilter.shared.blocksRoom(content.userInfo) {
+                delivery.finish(content: UNNotificationContent())
                 return
             }
             let updated = await CommunicationNotification.content(from: content, preview: preview)
@@ -50,7 +63,7 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 
     override func serviceExtensionTimeWillExpire() {
-        logger.error("Notification extension time limit reached; delivering fallback")
+        logger.error("Notification extension time limit reached")
         delivery.finish()
     }
 }

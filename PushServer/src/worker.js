@@ -47,42 +47,6 @@ function isBoundedString(value, maximum) { return typeof value === "string" && v
 function optionalBoundedString(value, maximum) { return value === undefined || isBoundedString(value, maximum); }
 function randomKey() { return [...crypto.getRandomValues(new Uint8Array(32))].map(value => value.toString(16).padStart(2, "0")).join(""); }
 
-// PUT /notification-preferences replaces the whole suppression list.
-async function updateNotificationPreferences(request, env) {
-  const input = await readJSON(request, 1048576);
-  if (!Array.isArray(input.rooms) || input.rooms.length > 10000) throw new HTTPError(400, "Invalid notification preferences");
-  const rooms = new Map();
-  for (const room of input.rooms) {
-    if (!room || !isBoundedString(room.roomID, 256) || !room.roomID.startsWith("!") ||
-        !Number.isSafeInteger(room.blockedUntil) || room.blockedUntil === 0) throw new HTTPError(400, "Invalid blocked room");
-    rooms.set(room.roomID, room.blockedUntil);
-  }
-  const entries = JSON.stringify([...rooms]);
-  // Apply the whole snapshot atomically, writing only changed rooms. JSON keeps
-  // both statements within D1's parameter limit even for large suppression lists.
-  await env.DEVICES.batch([
-    env.DEVICES.prepare(`
-      DELETE FROM notification_blocks
-      WHERE room_id NOT IN (SELECT json_extract(value, '$[0]') FROM json_each(?))
-    `).bind(entries),
-    env.DEVICES.prepare(`
-      INSERT INTO notification_blocks (room_id, blocked_until)
-      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]')
-      FROM json_each(?) WHERE true
-      ON CONFLICT(room_id) DO UPDATE SET blocked_until = excluded.blocked_until
-        WHERE notification_blocks.blocked_until <> excluded.blocked_until
-    `).bind(entries),
-  ]);
-  return json({ ok: true });
-}
-
-// A negative expiry blocks forever; a positive one is Unix milliseconds.
-async function isBlocked(env, roomID) {
-  if (!roomID) return false;
-  return !!await env.DEVICES.prepare("SELECT 1 FROM notification_blocks WHERE room_id = ? AND (blocked_until < 0 OR blocked_until > ?) LIMIT 1")
-    .bind(roomID, Date.now()).first();
-}
-
 // POST /seen-messages records messages already seen in Relay as delivered to
 // every device. Sync often shows a message before its Matrix push arrives; the
 // delivery check in apns.js then skips that push instead of alerting for a
@@ -131,11 +95,8 @@ async function unregister(env, id) {
   return json({ ok: true });
 }
 
-// The standard Matrix callback carries our exact mention tweak. Generic
-// highlight/high priority can mean replies or encrypted traffic, so neither
-// bypasses a block. A reply in a Slack thread you started or follow carries
-// the thread tweak and also bypasses one. Message content is ignored and
-// never logged or stored.
+// Only pass along explicit Matrix exceptions. Generic highlights and high
+// priority can also mean replies, keywords or encrypted traffic.
 async function matrixPush(request, env) {
   const { notification: incoming } = await readJSON(request, 1048576);
   if (!incoming || !Array.isArray(incoming.devices) || incoming.devices.length > 100 ||
@@ -143,7 +104,6 @@ async function matrixPush(request, env) {
   const rejected = [];
   let failed = false;
   const seen = new Set();
-  const blocked = await isBlocked(env, incoming.room_id);
   for (const requested of incoming.devices) {
     if (!requested || !isBoundedString(requested.pushkey, 512)) throw new HTTPError(400, "Invalid pushkey");
     if (seen.has(requested.pushkey)) continue;
@@ -155,10 +115,11 @@ async function matrixPush(request, env) {
     const isMention = requested.tweaks?.["com.silvermarcs.relay.mention"] === true;
     const thread = requested.tweaks?.["com.silvermarcs.relay.thread"];
     const isThread = thread === "started" || thread === "followed";
-    if (!incoming.event_id || !incoming.room_id || (blocked && !isMention && !isThread)) continue;
-    // Which thread rule matched, with no IDs or content, for checking the rules in Workers Logs.
-    if (isThread) console.log(JSON.stringify({ threadPush: thread, mutedChat: blocked }));
-    const result = await deliver(env, device, notification("Relay", isMention ? "You were mentioned" : "New message", incoming.room_id, incoming.event_id, isMention));
+    if (!incoming.event_id || !incoming.room_id) continue;
+    const payload = notification("Relay", isMention ? "You were mentioned" : "New message",
+      incoming.room_id, incoming.event_id, isMention);
+    if (isThread) payload.isFollowedThread = true;
+    const result = await deliver(env, device, payload);
     if (result === "expired") rejected.push(requested.pushkey);
     if (result === "failed") failed = true;
   }
@@ -176,7 +137,6 @@ async function directPush(request, env) {
   const isMention = input.isMention === true;
   const payload = notification(input.title, input.body, input.chatID, input.messageID, isMention);
   if (new TextEncoder().encode(JSON.stringify(payload)).length > 4096) throw new HTTPError(400, "Notification exceeds APNs limit");
-  if (!isMention && await isBlocked(env, input.chatID)) return json({ sent: 0, failed: 0, suppressed: true });
   const { results } = input.deviceID
     ? await env.DEVICES.prepare("SELECT id, token, environment FROM devices WHERE id = ?").bind(input.deviceID).all()
     : await env.DEVICES.prepare("SELECT id, token, environment FROM devices").all();
@@ -194,10 +154,6 @@ async function route(request, env) {
   const path = new URL(request.url).pathname;
   if (method === "GET" && path === "/health") return json({ ok: true });
   if (method === "POST" && path === MATRIX_GATEWAY_PATH) return matrixPush(request, env);
-  if (method === "PUT" && path === "/notification-preferences") {
-    await authorize(request, env);
-    return updateNotificationPreferences(request, env);
-  }
   if (method === "POST" && path === "/seen-messages") {
     await authorize(request, env);
     return markSeen(request, env);

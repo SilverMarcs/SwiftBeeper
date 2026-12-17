@@ -3,8 +3,10 @@ package notifications
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,18 +16,23 @@ import (
 
 // Apple needs real additional recipients for group communication presentation.
 // Read only a bounded prefix of this room's response, with no per-member calls.
+const recipientLimit = 8
+
 func fetchRecipients(ctx context.Context, cli *mautrix.Client, store cache, roomID id.RoomID, me, sender id.UserID) []Participant {
-	recipients := fetchRoomRecipients(ctx, cli, roomID, me, sender)
-	key := string(roomID) + "|" + string(sender)
-	if recipients == nil {
-		_ = json.Unmarshal(store.read("room-recipients", key), &recipients)
-	} else if data, err := json.Marshal(recipients); err == nil {
-		store.write("room-recipients", key, data)
-	}
-	return recipients
+	// Share the list across senders. Keep one extra entry so removing
+	// the current sender still leaves up to recipientLimit people.
+	members := metadata(store, "room-recipients", roomID.String(), func(out *[]Participant) error {
+		*out = fetchRoomRecipients(ctx, cli, roomID, me)
+		if *out == nil {
+			return errors.New("room recipients unavailable")
+		}
+		return nil
+	})
+	members = slices.DeleteFunc(members, func(p Participant) bool { return p.ID == string(sender) })
+	return members[:min(len(members), recipientLimit)]
 }
 
-func fetchRoomRecipients(ctx context.Context, cli *mautrix.Client, roomID id.RoomID, me, sender id.UserID) []Participant {
+func fetchRoomRecipients(ctx context.Context, cli *mautrix.Client, roomID id.RoomID, me id.UserID) []Participant {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	_, resp, err := cli.MakeFullRequestWithResp(ctx, mautrix.FullRequest{
@@ -50,8 +57,8 @@ func fetchRoomRecipients(ctx context.Context, cli *mautrix.Client, roomID id.Roo
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
 		return nil
 	}
-	recipients := make([]Participant, 0, 8)
-	for decoder.More() && len(recipients) < 8 {
+	recipients := make([]Participant, 0, recipientLimit+1)
+	for decoder.More() && len(recipients) < cap(recipients) {
 		token, err := decoder.Token()
 		if err != nil {
 			break
@@ -67,7 +74,7 @@ func fetchRoomRecipients(ctx context.Context, cli *mautrix.Client, roomID id.Roo
 			break
 		}
 		localpart, _, _ := strings.Cut(strings.TrimPrefix(userID, "@"), ":")
-		if userID == "" || userID == string(me) || userID == string(sender) || strings.HasSuffix(localpart, "bot") {
+		if userID == "" || userID == string(me) || strings.HasSuffix(localpart, "bot") {
 			continue
 		}
 		name := strings.TrimSpace(member.Name)
@@ -87,7 +94,7 @@ func fetchAvatar(ctx context.Context, cli *mautrix.Client, store cache, uri id.C
 	if err != nil || parsed.IsEmpty() {
 		return nil
 	}
-	if data := store.read("avatars", string(uri)); data != nil {
+	if data := store.read("avatars", string(uri), 0); data != nil {
 		return data
 	}
 	avatarCtx, cancel := context.WithTimeout(ctx, 2*time.Second)

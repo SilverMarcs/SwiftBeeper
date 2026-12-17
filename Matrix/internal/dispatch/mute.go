@@ -103,7 +103,7 @@ func (s *Dispatcher) setRoomMuteRule(ctx context.Context, roomID id.RoomID, mute
 }
 
 // Read back acknowledged settings, including partial writes after an error,
-// so both the menu and the notification gateway use the server's actual state.
+// so both the menu and the notification extension use the server's actual state.
 func (s *Dispatcher) refreshRoomMuteRules(ctx context.Context) error {
 	cli := s.rt.Client()
 	rules, err := cli.Client.GetPushRules(ctx)

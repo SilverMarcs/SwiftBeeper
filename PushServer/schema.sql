@@ -6,11 +6,6 @@ CREATE TABLE IF NOT EXISTS devices (
   environment TEXT
 );
 
-CREATE TABLE IF NOT EXISTS notification_blocks (
-  room_id TEXT PRIMARY KEY,
-  blocked_until INTEGER NOT NULL
-);
-
 -- Successful deliveries and short in-flight leases, shared by both send paths.
 CREATE TABLE IF NOT EXISTS notification_deliveries (
   device_id TEXT NOT NULL,

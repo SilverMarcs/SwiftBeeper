@@ -13,7 +13,7 @@ extension APIClient {
         try await executeRaw("notification-credentials", arguments: EmptyArguments())
     }
 
-    /// The account's notification preferences, as the push server expects them.
+    /// The account's notification preferences, for the notification extension.
     static func pushPreferences() async throws -> Data {
         try await executeRaw("push-preferences", arguments: EmptyArguments())
     }

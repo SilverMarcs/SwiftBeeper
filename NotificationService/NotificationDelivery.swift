@@ -11,6 +11,11 @@ final class NotificationDelivery: Sendable {
     }
 
     private let state = Mutex(State())
+    private let filter: NotificationFilter
+
+    init(filter: NotificationFilter = .shared) {
+        self.filter = filter
+    }
 
     func begin(content: UNMutableNotificationContent, handler: @escaping (UNNotificationContent) -> Void) {
         let ownedContent = content.mutableCopy() as? UNMutableNotificationContent
@@ -27,6 +32,7 @@ final class NotificationDelivery: Sendable {
             content.body = preview.body
             content.userInfo["isMention"] = isMention
             if let targetEventID = preview.targetEventID {
+                content.userInfo["originalEventID"] = content.userInfo["messageID"]
                 content.userInfo["messageID"] = targetEventID
             }
             if let threadRootID = preview.threadRootID {
@@ -43,6 +49,13 @@ final class NotificationDelivery: Sendable {
             return pending
         }
         guard let content = pending.content, let handler = pending.handler else { return }
-        handler(updatedContent ?? content)
+        // Recheck the latest snapshot even on timeout and decryption failure.
+        // The chat may have been opened or muted while fetching the event.
+        let result = updatedContent ?? content
+        if filter.hasSeen(result.userInfo) || filter.blocksRoom(result.userInfo) {
+            handler(UNNotificationContent())
+        } else {
+            handler(result)
+        }
     }
 }

@@ -209,16 +209,19 @@ def prepare(version, output, *, build=None, ci=False, previous_feed=None):
     assert info["CFBundleVersion"] == str(build) and info["CFBundleShortVersionString"] == version
     assert (app / "Contents/Frameworks/Sparkle.framework").exists()
     run(["codesign", "--verify", "--deep", "--strict", app])
-    for bundle in (app, app / "Contents/PlugIns/ShareExtension.appex"):
+    notification = app / "Contents/PlugIns/NotificationService.appex"
+    for bundle in (app, app / "Contents/PlugIns/ShareExtension.appex", notification):
         entitlements = plistlib.loads(subprocess.check_output(
             ["codesign", "-d", "--entitlements", ":-", str(bundle)], stderr=subprocess.DEVNULL))
         assert entitlements["com.apple.security.application-groups"] == ["J52QUTREBS.com.SilverMarcs.Relay"]
         assert not entitlements.get("com.apple.security.get-task-allow", False)
     # Dictation and notification previews use the data protection keychain, which fails without these.
-    for bundle in (app, app / "Contents/PlugIns/NotificationService.appex"):
+    for bundle in (app, notification):
         entitlements = plistlib.loads(subprocess.check_output(
             ["codesign", "-d", "--entitlements", ":-", str(bundle)], stderr=subprocess.DEVNULL))
         assert entitlements["com.apple.application-identifier"].startswith("J52QUTREBS.")
+        if bundle == notification:
+            assert entitlements.get("com.apple.developer.usernotifications.filtering") is True
         assert entitlements["keychain-access-groups"] == ["J52QUTREBS.com.SilverMarcs.Relay"]
     profile = plistlib.loads(subprocess.check_output(
         ["security", "cms", "-D", "-i", str(app / "Contents/embedded.provisionprofile")], stderr=subprocess.DEVNULL))

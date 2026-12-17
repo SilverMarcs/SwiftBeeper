@@ -8,6 +8,7 @@ import "C"
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -22,7 +23,7 @@ import (
 var limitMemory = sync.OnceFunc(func() { debug.SetMemoryLimit(18 << 20) })
 
 // RelayNotificationPreview takes a JSON notifications.Request and returns a
-// JSON preview, or NULL when there is none.
+// JSON decision, or NULL when the event could not be classified.
 //
 //export RelayNotificationPreview
 func RelayNotificationPreview(input *C.char) *C.char {
@@ -34,10 +35,13 @@ func RelayNotificationPreview(input *C.char) *C.char {
 	ctx, cancel := context.WithTimeout(context.Background(), 22*time.Second)
 	defer cancel()
 	preview, err := notifications.Fetch(ctx, request)
+	if errors.Is(err, notifications.ErrSuppressed) {
+		return C.CString(`{"suppress":true}`)
+	}
 	if err != nil {
 		return nil
 	}
-	data, err := json.Marshal(preview)
+	data, err := json.Marshal(map[string]any{"preview": preview})
 	if err != nil {
 		return nil
 	}

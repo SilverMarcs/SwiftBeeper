@@ -20,6 +20,7 @@ final class SeenMessages {
         records = UserDefaults.standard.data(forKey: Self.storageKey)
             .flatMap { try? JSONDecoder().decode([String: SeenMessageRecord].self, from: $0) } ?? [:]
         prune()
+        shareSeenMessages()
     }
 
     func contains(_ messageID: String) -> Bool {
@@ -39,6 +40,7 @@ final class SeenMessages {
         }
         if changed {
             prune()
+            shareSeenMessages()
             save()
         }
         flush(server: server)
@@ -98,6 +100,18 @@ final class SeenMessages {
         if records.count > Self.capacity {
             records = Dictionary(uniqueKeysWithValues: records.sorted { $0.value.seenAt > $1.value.seenAt }
                 .prefix(Self.capacity).map { ($0.key, $0.value) })
+        }
+    }
+
+    /// Upload acknowledgements are private to the app. Only publish new
+    /// observations, so retries never rewrite the extension's snapshot.
+    private func shareSeenMessages() {
+        do {
+            try NotificationFilter.shared.saveSeen(records.mapValues {
+                Int64($0.seenAt.addingTimeInterval(Self.window).timeIntervalSince1970 * 1000)
+            })
+        } catch {
+            logger.error("Could not share seen messages with the notification extension")
         }
     }
 

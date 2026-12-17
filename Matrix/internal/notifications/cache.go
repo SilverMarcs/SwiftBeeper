@@ -7,40 +7,63 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"maunium.net/go/mautrix"
 )
 
-// cache keeps the last names, avatar URLs and avatar thumbnails a push
-// resolved, so a slow lookup on a later push still shows them. Files live in
-// the extension's Caches directory, which the system may purge.
+// The extension's Caches directory is purgeable. Separate accounts and
+// logins even when the same Matrix user ID appears on different servers.
 type cache struct{ dir string }
 
-func newCache(dir string, user string) cache {
-	if dir == "" {
+func newCache(req Request) cache {
+	if req.CacheDirectory == "" {
 		return cache{}
 	}
-	return cache{dir: filepath.Join(dir, "notifications", hash(user))}
+	scope := req.Homeserver + "\x00" + string(req.UserID) + "\x00" + string(req.DeviceID)
+	return cache{dir: filepath.Join(req.CacheDirectory, "notifications", hash(scope))}
 }
 
-// remember stores value after a successful lookup. After a failed one it
-// loads the last stored value into value instead. A missing state event or
-// profile is a successful lookup of nothing.
-func (c cache) remember(kind, key string, value any, err error) {
+const metadataLifetime = time.Hour
+
+// Cache missing state too (e.g. no room avatar). An unsuccessful refresh
+// can still use the last known value without extending its lifetime.
+func metadata[T any](c cache, kind, key string, fetch func(*T) error) T {
+	var value T
+	if data := c.read(kind, key, metadataLifetime); data != nil && json.Unmarshal(data, &value) == nil {
+		return value
+	}
+	var fresh T
+	err := fetch(&fresh)
 	if err == nil || errors.Is(err, mautrix.MNotFound) {
-		if data, err := json.Marshal(value); err == nil {
+		if data, err := json.Marshal(&fresh); err == nil {
 			c.write(kind, key, data)
 		}
-	} else if data := c.read(kind, key); data != nil {
-		_ = json.Unmarshal(data, value)
+		return fresh
 	}
+	var stale T
+	if data := c.read(kind, key, 0); data != nil && json.Unmarshal(data, &stale) == nil {
+		return stale
+	}
+	var zero T
+	return zero
 }
 
-func (c cache) read(kind, key string) []byte {
+func (c cache) read(kind, key string, maxAge time.Duration) []byte {
 	if c.dir == "" {
 		return nil
 	}
-	data, _ := os.ReadFile(filepath.Join(c.dir, kind, hash(key)))
+	path := filepath.Join(c.dir, kind, hash(key))
+	if maxAge > 0 {
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil
+		}
+		if age := time.Since(info.ModTime()); age < 0 || age >= maxAge {
+			return nil
+		}
+	}
+	data, _ := os.ReadFile(path)
 	return data
 }
 

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"sort"
 	"time"
 
 	"maunium.net/go/mautrix"
@@ -172,8 +171,8 @@ func (s *Dispatcher) muteChat(ctx context.Context, input json.RawMessage) (any, 
 		return nil, fmt.Errorf("failed to set mute state: %w", err)
 	}
 	// The homeserver echoes room account data through sync, but a message can
-	// arrive before that echo. Update the local view before Swift exports the
-	// new mute preferences to the notification gateway.
+	// arrive before that echo. Update the local view before Swift shares the
+	// new mute preferences with the notification extension.
 	s.cacheRoomAccountData(ctx, roomID, event.AccountDataBeeperMute, content)
 	ruleErr := s.setRoomMuteRule(ctx, roomID, content.IsMuted())
 	refreshErr := s.refreshRoomMuteRules(ctx)
@@ -280,31 +279,20 @@ func (s *Dispatcher) clearLowPriority(ctx context.Context, roomID id.RoomID) err
 	return err
 }
 
-type blockedRoom struct {
-	// Field order matches the keys' sorted order in earlier releases.
-	BlockedUntil int64  `json:"blockedUntil"`
-	RoomID       string `json:"roomID"`
-}
-
-// PushPreferences exports the rooms whose notifications the push gateway
-// suppresses for ordinary messages: muted rooms until their expiry, archived
-// ones forever (-1). The gateway lets personal mentions bypass these blocks.
-// This preference export contains no Matrix credentials, message content, or keys.
+// PushPreferences maps room IDs to mute expiries in Unix milliseconds.
+// Archived and Low Priority rooms stay blocked until removed from Archive.
 func (s *Dispatcher) PushPreferences(ctx context.Context) (any, error) {
 	states, err := s.loadRoomAccountDataStates(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rooms := make([]blockedRoom, 0)
+	rooms := make(map[id.RoomID]int64)
 	for roomID, state := range states {
-		until := state.MutedUntil
 		if state.InArchive() {
-			until = -1
-		}
-		if until != 0 {
-			rooms = append(rooms, blockedRoom{BlockedUntil: until, RoomID: string(roomID)})
+			rooms[roomID] = -1
+		} else if state.MutedUntil != 0 {
+			rooms[roomID] = state.MutedUntil
 		}
 	}
-	sort.Slice(rooms, func(i, j int) bool { return rooms[i].RoomID < rooms[j].RoomID })
-	return map[string]any{"rooms": rooms}, nil
+	return rooms, nil
 }

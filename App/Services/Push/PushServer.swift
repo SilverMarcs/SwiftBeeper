@@ -1,7 +1,7 @@
 import Foundation
 
 /// The push gateway that relays Matrix pushes to APNs. It stores this
-/// installation's APNs token and notification preferences. Its address and
+/// installation's APNs token and recent delivery IDs. Its address and
 /// secret come from the bundled `PushConfiguration.private.json`.
 nonisolated struct PushServer {
     private let serverURL: URL
@@ -39,10 +39,6 @@ nonisolated struct PushServer {
               registration.pushkey.allSatisfy(\.isHexDigit),
               registration.appID == Bundle.main.bundleIdentifier else { throw PushError.invalidRegistration }
         return registration
-    }
-
-    func uploadPreferences(_ preferences: Data) async throws {
-        _ = try await send("PUT", body: preferences, path: "notification-preferences")
     }
 
     /// Records messages already seen in Relay, so the server drops a Matrix

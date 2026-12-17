@@ -28,7 +28,7 @@ inputs are encrypted repository secrets, never files committed to Git:
 | `RELAY_CERTIFICATE_P12` | Base64 of the Developer ID identity exported from the Mac |
 | `RELAY_CERTIFICATE_PASSWORD` | Random password protecting that export |
 | `RELAY_MAIN_PROFILE` | Base64 of Relay CI Developer ID Relay (manually managed, all devices) |
-| `RELAY_NOTIFICATION_PROFILE` | Base64 of Relay CI Developer ID NotificationService (manually managed) |
+| `RELAY_NOTIFICATION_PROFILE` | Base64 of Relay CI Developer ID NotificationService (manually managed, with Notification Filtering) |
 | `RELAY_NOTARY_API_KEY` | App Store Connect private API key used by notarization |
 | `RELAY_NOTARY_KEY_ID` | API key identifier |
 | `RELAY_NOTARY_ISSUER_ID` | API key issuer identifier |

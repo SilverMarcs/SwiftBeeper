@@ -1,6 +1,12 @@
 import Foundation
 
-/// A decrypted push, as `RelayNotificationPreview` returns it.
+/// A missing result means a fetch or decryption error. Only an explicit
+/// suppression decision discards an otherwise eligible fallback.
+struct NotificationDecision: Decodable, Sendable {
+    let suppress: Bool?
+    let preview: NotificationPreview?
+}
+
 struct NotificationPreview: Decodable, Sendable {
     struct Participant: Decodable, Sendable {
         let id: String

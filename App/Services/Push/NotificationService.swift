@@ -3,8 +3,7 @@ import SwiftUI
 import UserNotifications
 
 /// Enrolls this device for APNs pushes through the push server, keeps the
-/// notification extension's credentials and the server's copy of the
-/// notification preferences current, and tidies delivered notifications.
+/// extension's credentials and preferences current, and tidies delivered notifications.
 @MainActor
 @Observable
 final class NotificationService {
@@ -30,7 +29,7 @@ final class NotificationService {
     @ObservationIgnored private var registrationTask: Task<Void, Never>?
     @ObservationIgnored private var preferenceSyncTask: Task<Void, Error>?
     @ObservationIgnored private var preferenceSyncRequested = false
-    @ObservationIgnored private var uploadedPreferences: Data?
+    @ObservationIgnored private var sharedPreferences: Data?
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private let pushServer = try? PushServer()
     @ObservationIgnored private let seenMessages = SeenMessages()
@@ -84,13 +83,15 @@ final class NotificationService {
             await UNUserNotificationCenter.current().removePendingReplyReminders()
             try? await NotificationCredentials.remove()
             seenMessages.removeAll()
+            NotificationFilter.shared.clear()
             #if os(iOS)
             messageSounds.reset()
             messageSounds.notificationSoundsAllowed = false
             #endif
             identity = nil
             notificationsAllowed = false
-            uploadedPreferences = nil
+            requestedAppleToken = false
+            sharedPreferences = nil
             registeredToken = nil
             errorMessage = nil
             return
@@ -133,12 +134,13 @@ final class NotificationService {
             if force {
                 registeredToken = nil
                 requestedAppleToken = false
-                uploadedPreferences = nil
+                sharedPreferences = nil
             }
-            // Each realtime connection, including the one every foreground
-            // opens, already syncs preferences; this covers the first upload.
-            if uploadedPreferences == nil {
-                try await syncNotificationPreferences()
+            if sharedPreferences == nil { try await syncNotificationPreferences() }
+            // Matrix decides which events reach the gateway in the first place.
+            if !requestedAppleToken {
+                try await APIClient.configureMentionNotifications()
+                guard isSignedIn, !Task.isCancelled else { return }
             }
             if deviceToken != nil { enrollIfNeeded() }
             guard !requestedAppleToken else { return }
@@ -202,11 +204,9 @@ final class NotificationService {
                 let preferences = try await APIClient.pushPreferences()
                 try Task.checkCancellation()
                 guard isSignedIn else { return }
-                if preferences != uploadedPreferences {
-                    try await APIClient.configureMentionNotifications()
-                    try await server().uploadPreferences(preferences)
-                    try Task.checkCancellation()
-                    uploadedPreferences = preferences
+                if preferences != sharedPreferences {
+                    try NotificationFilter.shared.saveRooms(preferences)
+                    sharedPreferences = preferences
                 }
             }
         }
@@ -227,10 +227,12 @@ final class NotificationService {
         await cancelRegistration()
         preferenceSyncTask?.cancel()
         _ = try? await preferenceSyncTask?.value
-        uploadedPreferences = nil
+        sharedPreferences = nil
         do {
             try await removeRegistration()
             try await NotificationCredentials.remove()
+            NotificationFilter.shared.clear()
+            seenMessages.removeAll()
             await UNUserNotificationCenter.current().removePendingReplyReminders()
             identity = nil
             requestedAppleToken = false

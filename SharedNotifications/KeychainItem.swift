@@ -77,11 +77,11 @@ nonisolated struct KeychainItem: Sendable {
     }
 
     #if DEBUG
-    private static let isDevelopmentBuild = true
+    static let isDevelopmentBuild = true
     #elseif os(macOS)
-    private static let isDevelopmentBuild = isDevelopmentSigned
+    static let isDevelopmentBuild = isDevelopmentSigned
     #else
-    private static let isDevelopmentBuild = false
+    static let isDevelopmentBuild = false
     #endif
 
     #if os(macOS)

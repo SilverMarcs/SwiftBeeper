@@ -13,12 +13,15 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix"
-	"maunium.net/go/mautrix/crypto/backup"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"relay/core/internal/polls"
 )
+
+// ErrSuppressed distinguishes a known irrelevant event from a failed fetch.
+// Only the latter should fall back to a generic alert.
+var ErrSuppressed = errors.New("notification suppressed")
 
 // Credentials are the parts of the app's session the extension needs.
 type Credentials struct {
@@ -33,7 +36,7 @@ type Request struct {
 	Credentials
 	RoomID  id.RoomID  `json:"roomID"`
 	EventID id.EventID `json:"eventID"`
-	// CacheDirectory holds names and avatars from earlier pushes; optional.
+	// Optional extension cache for presentation metadata and encrypted backups.
 	CacheDirectory string `json:"cacheDirectory"`
 }
 
@@ -82,43 +85,7 @@ func Fetch(ctx context.Context, req Request) (*Preview, error) {
 	}
 	cli.Client = httpClient
 	ctx = mautrix.WithMaxRetries(ctx, 0)
-	store := newCache(req.CacheDirectory, string(req.UserID))
-
-	// Requests that don't depend on the event run while it downloads. Room
-	// metadata shares one short budget, counted once the event has arrived so
-	// that connecting doesn't use it up, and never reads the member list.
-	metadataCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var roomName event.RoomNameEventContent
-	var roomAvatar event.RoomAvatarEventContent
-	var ownMembership event.MemberEventContent
-	var roomMetadata sync.WaitGroup
-	roomMetadata.Add(3)
-	go func() {
-		defer roomMetadata.Done()
-		err := cli.StateEvent(metadataCtx, req.RoomID, event.StateRoomName, "", &roomName)
-		store.remember("room-names", req.RoomID.String(), &roomName, err)
-	}()
-	go func() {
-		defer roomMetadata.Done()
-		err := cli.StateEvent(metadataCtx, req.RoomID, event.StateRoomAvatar, "", &roomAvatar)
-		store.remember("room-avatars", req.RoomID.String(), &roomAvatar, err)
-	}()
-	go func() {
-		defer roomMetadata.Done()
-		err := cli.StateEvent(metadataCtx, req.RoomID, event.StateMember, req.UserID.String(), &ownMembership)
-		store.remember("room-memberships", req.RoomID.String(), &ownMembership, err)
-	}()
-	// Most chats are encrypted, so look up the key backup alongside too.
-	var backupVersion *mautrix.RespRoomKeysVersion[backup.MegolmAuthData]
-	var backupErr error
-	var backupLookup sync.WaitGroup
-	backupLookup.Add(1)
-	go func() {
-		defer backupLookup.Done()
-		backupVersion, backupErr = cli.GetKeyBackupLatestVersion(ctx)
-	}()
-
+	store := newCache(req)
 	evt, err := cli.GetEvent(ctx, req.RoomID, req.EventID)
 	if err != nil {
 		return nil, err
@@ -126,37 +93,13 @@ func Fetch(ctx context.Context, req Request) (*Preview, error) {
 	if evt.ID != req.EventID || (evt.RoomID != "" && evt.RoomID != req.RoomID) {
 		return nil, errors.New("event mismatch")
 	}
-	time.AfterFunc(2*time.Second, cancel)
-	sender := evt.Sender.String()
-	var senderAvatar id.ContentURIString
-	// The sender's profile gets its own budget, since the room reads started earlier.
-	profileCtx, cancelProfile := context.WithTimeout(ctx, 2*time.Second)
-	defer cancelProfile()
-	var senderProfile sync.WaitGroup
-	senderProfile.Add(1)
-	go func() {
-		defer senderProfile.Done()
-		var profile mautrix.RespUserProfile
-		fetched, err := cli.GetProfile(profileCtx, evt.Sender)
-		if err == nil {
-			profile = *fetched
-		}
-		store.remember("profiles", evt.Sender.String(), &profile, err)
-		if name := strings.TrimSpace(profile.DisplayName); name != "" {
-			sender = name
-		}
-		if !profile.AvatarURL.IsEmpty() {
-			senderAvatar = id.ContentURIString(profile.AvatarURL.String())
-		}
-	}()
-
+	if evt.Sender == req.UserID || evt.Unsigned.RedactedBecause != nil {
+		return nil, ErrSuppressed
+	}
 	content := evt.Content.VeryRaw
 	typ := evt.Type.Type
 	if typ == event.EventEncrypted.Type {
-		typ, content, err = decryptWithBackup(ctx, cli, req, content, func() (*mautrix.RespRoomKeysVersion[backup.MegolmAuthData], error) {
-			backupLookup.Wait()
-			return backupVersion, backupErr
-		})
+		typ, content, err = decryptWithBackup(ctx, cli, req, evt.Sender, content, store)
 		if err != nil {
 			return nil, err
 		}
@@ -166,8 +109,49 @@ func Fetch(ctx context.Context, req Request) (*Preview, error) {
 		return nil, err
 	}
 
-	roomMetadata.Wait()
-	senderProfile.Wait()
+	// Only resolve presentation metadata for events that can produce an alert.
+	// All four lookups share a deadline and run concurrently on a cache miss.
+	metadataCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var roomName event.RoomNameEventContent
+	var roomAvatar event.RoomAvatarEventContent
+	var ownMembership event.MemberEventContent
+	var profile mautrix.RespUserProfile
+	var lookups sync.WaitGroup
+	lookups.Add(4)
+	go func() {
+		defer lookups.Done()
+		roomName = metadata(store, "room-names", req.RoomID.String(), func(out *event.RoomNameEventContent) error {
+			return cli.StateEvent(metadataCtx, req.RoomID, event.StateRoomName, "", out)
+		})
+	}()
+	go func() {
+		defer lookups.Done()
+		roomAvatar = metadata(store, "room-avatars", req.RoomID.String(), func(out *event.RoomAvatarEventContent) error {
+			return cli.StateEvent(metadataCtx, req.RoomID, event.StateRoomAvatar, "", out)
+		})
+	}()
+	go func() {
+		defer lookups.Done()
+		ownMembership = metadata(store, "room-memberships", req.RoomID.String(), func(out *event.MemberEventContent) error {
+			return cli.StateEvent(metadataCtx, req.RoomID, event.StateMember, req.UserID.String(), out)
+		})
+	}()
+	go func() {
+		defer lookups.Done()
+		profile = metadata(store, "profiles", evt.Sender.String(), func(out *mautrix.RespUserProfile) error {
+			fetched, err := cli.GetProfile(metadataCtx, evt.Sender)
+			if err == nil && fetched != nil {
+				*out = *fetched
+			}
+			return err
+		})
+	}()
+	lookups.Wait()
+	sender := strings.TrimSpace(profile.DisplayName)
+	if sender == "" {
+		sender = evt.Sender.String()
+	}
 	title := sender
 	name := strings.TrimSpace(roomName.Name)
 	isGroup := name != "" && name != sender && !ownMembership.IsDirect
@@ -188,7 +172,7 @@ func Fetch(ctx context.Context, req Request) (*Preview, error) {
 	if name != "" {
 		title = name
 	}
-	avatarURL := senderAvatar
+	avatarURL := id.ContentURIString(profile.AvatarURL.String())
 	if isGroup {
 		// Never label a sender's portrait as the group's picture.
 		avatarURL = roomAvatar.URL
@@ -252,7 +236,7 @@ func notificationBody(ctx context.Context, cli *mautrix.Client, req Request, sen
 		}
 		if sender == req.UserID || reaction.RelatesTo.Type != event.RelAnnotation ||
 			reaction.RelatesTo.EventID == "" || strings.TrimSpace(reaction.RelatesTo.Key) == "" {
-			return "", "", errors.New("invalid reaction notification")
+			return "", "", ErrSuppressed
 		}
 		target, err := cli.GetEvent(ctx, req.RoomID, reaction.RelatesTo.EventID)
 		if err != nil {
@@ -261,7 +245,7 @@ func notificationBody(ctx context.Context, cli *mautrix.Client, req Request, sen
 		if target.ID != reaction.RelatesTo.EventID || target.Sender != req.UserID ||
 			(target.RoomID != "" && target.RoomID != req.RoomID) ||
 			(target.Type != event.EventMessage && target.Type != event.EventEncrypted && target.Type != event.EventSticker) {
-			return "", "", errors.New("reaction is not to your message")
+			return "", "", ErrSuppressed
 		}
 		return "Reacted " + reactionPreviewKey(reaction.RelatesTo.Key, content) + " to your message", target.ID, nil
 	}
@@ -269,14 +253,14 @@ func notificationBody(ctx context.Context, cli *mautrix.Client, req Request, sen
 		return polls.Summary(content), "", nil
 	}
 	if typ != event.EventMessage.Type && typ != event.EventSticker.Type {
-		return "", "", errors.New("not a message")
+		return "", "", ErrSuppressed
 	}
 	var message event.MessageEventContent
 	if err := json.Unmarshal(content, &message); err != nil {
 		return "", "", err
 	}
-	if message.NewContent != nil {
-		message = *message.NewContent
+	if message.RelatesTo != nil && message.RelatesTo.Type == event.RelReplace {
+		return "", "", ErrSuppressed
 	}
 	message.RemoveReplyFallback()
 	body := messageSummary(typ, &message)

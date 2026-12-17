@@ -28,7 +28,7 @@ import (
 //	started → @channel/@here → one rule per followed thread → silence
 //
 // Override rules precede room rules, so a followed thread also notifies in a
-// muted chat; the thread tweak tells the push gateway to let it through.
+// muted chat; the thread tweak tells the notification extension to let it through.
 const (
 	// RelayRulePrefix starts the ID of every push rule Relay manages.
 	RelayRulePrefix         = "com.silvermarcs.relay."
@@ -38,7 +38,7 @@ const (
 	// gomuks keeps replies this rule silences out of unread counts and sorting.
 	threadSilenceRuleID    = hicli.QuietThreadRuleID
 	threadFollowRulePrefix = RelayRulePrefix + "thread."
-	// "started" or "followed"; the gateway lets either through a muted chat.
+	// "started" or "followed"; the extension lets either through a muted chat.
 	threadTweak = pushrules.PushActionTweak(RelayRulePrefix + "thread")
 	// When a followed thread was last active, in Unix milliseconds. Kept in
 	// the rule so every device prunes the same threads.

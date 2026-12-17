@@ -76,8 +76,9 @@ final class AppDelegate: NSObject, PlatformApplicationDelegate, UNUserNotificati
     /// original APNs room/event IDs still identify that fallback notification.
     private static func shouldSuppress(_ content: UNNotificationContent) -> Bool {
         guard content.categoryIdentifier != NotificationCategory.reminder, content.replyDraft == nil else { return false }
-        if let messageID = content.userInfo["messageID"] as? String,
-           notificationService?.hasSeenMessage(messageID) == true {
+        if NotificationFilter.shared.blocksRoom(content.userInfo) { return true }
+        let eventID = content.userInfo["originalEventID"] as? String ?? content.userInfo["messageID"] as? String
+        if let eventID, notificationService?.hasSeenMessage(eventID) == true {
             notificationLogger.info("Foreground notification decision: suppress-seen-message")
             return true
         }

@@ -1,15 +1,34 @@
 # Relay push Worker
 
-A personal Cloudflare Worker that forwards Matrix notifications to APNs. One
-shared secret protects device registration and notification preferences; D1
-holds your devices, suppressed room IDs with expiry times, and one day of
-delivery IDs for retry suppression, pruned by a daily cron trigger. There are no Matrix sessions, sync loops,
-stored messages, or encryption keys on this service. This folder is independent
-of the Xcode project.
+A personal Cloudflare Worker that forwards Matrix notifications to APNs. D1
+holds device registrations and one day of delivery IDs for retry and cross-device
+seen-message suppression. A daily cron prunes delivery IDs. The Worker keeps no
+room preferences, messages, Matrix sessions or encryption keys.
 
-Current deployment: <https://relay-push.zabirraihan.workers.dev>. The configured
-D1 database holds device registrations and notification preferences. Worker secrets are configured in
-Cloudflare; the private registration configuration is stored outside this repo.
+## TODO — Stage 2 · Simplify Matrix push rules
+
+Return to `event_id_only` once the extension can replace the custom mention
+and Slack thread tweaks. Verify encrypted mentions, thread participation,
+unread counts, chat ordering and cross-device behavior before removing rules.
+Matrix can suppress an event before it reaches the Worker.
+
+## Upgrading from server-side filtering
+
+Enable Notification (NSE) Filtering and the Relay App Group for
+`com.SilverMarcs.Relay.NotificationService`. Refresh signing profiles, including
+the Developer ID profile in `RELAY_NOTIFICATION_PROFILE`. Verify the signed
+extension on iOS and macOS.
+
+Coordinate the switch on all installations. Upgrade and open Relay on each
+device before deploying this Worker. Older clients depend on the removed
+preference endpoint and cannot filter rooms locally. Until the Worker is
+updated, its old blocks still apply and it cannot flag followed threads.
+After verifying delivery and the rollback window, remove the unused D1 table
+with `DROP TABLE IF EXISTS notification_blocks`. Fresh databases omit it.
+
+The current Worker is at <https://relay-push.zabirraihan.workers.dev>.
+Cloudflare holds the Worker secrets. The private registration configuration
+lives outside this repo.
 
 ## Deploy
 
@@ -70,61 +89,39 @@ The deploy command prints your public HTTPS Worker URL. `/health` returns
 }
 ```
 
-Matrix then posts events to that URL. The random device pushkey authorizes
-forwarding; Matrix does not send the registration secret. The Worker sends APNs
-an alert with `mutable-content: 1`, the room ID (`chatID`), and event ID
-(`messageID`), and a boolean `isMention`. It stores no message content. Unknown or expired devices are
-rejected; transient APNs errors return a retryable error. Unread-count-only
-updates are ignored because opening Relay clears its local badge.
+Matrix posts events to that URL. The random device pushkey authorizes
+forwarding without exposing the registration secret to Matrix. The Worker
+sends APNs a mutable alert with the room ID (`chatID`), event ID (`messageID`)
+and the `isMention` and `isFollowedThread` flags when applicable. The Worker
+rejects unknown or expired devices and returns a retryable error for transient
+APNs failures. It ignores count-only updates because opening Relay clears the badge.
 
-`PUT /notification-preferences`, authenticated with the same shared secret, replaces the
-single account's suppression list with `{"rooms":[{"roomID":"!room:server","blockedUntil":-1}]}`.
-Negative expiry means forever; positive expiry is Unix milliseconds. The Worker
-checks this list before both Matrix callbacks and direct notifications reach
-APNs, so ordinary messages in a suppressed room produce no alert, sound, or badge. Expired mutes stop
-matching automatically, with no scheduled job.
+### On-device filtering
 
-Relay combines muted chats with Beeper's archived and Low Priority chats. In
-Relay, both of those inbox categories appear under Archive. Muted chats retain
-their expiry; archived and Low Priority chats are blocked until removed from
-that category. Replies and keywords remain suppressed, but **personal mentions
-of the signed-in user bypass these blocks**. Room-wide mentions do not bypass
-muting. A mention remains the original message, with the same event ID and one
-notification; it is not an additional notification or message. Both gateway
-entry points share per-device event deduplication, with APNs collapse IDs as a
-further safeguard. Transient failures release their lease for Matrix to retry.
-It uploads once per app launch and after preference changes, skipping unchanged data
-within that launch. Changes made in another app reach the Worker when Relay
-next receives them through Matrix sync. Existing Matrix push rules still apply
-upstream. No Matrix credentials are sent to the Worker.
+The app atomically publishes muted room IDs with their expiry, archived and
+Low Priority room IDs, and recently seen event IDs to its App Group. Changes
+from other devices take effect after this installation syncs. Sign-out clears
+the snapshots. The extension checks seen IDs before fetching an event and
+checks again at delivery, including when a preview fails or times out.
 
-The Worker applies each suppression list atomically, inserting new rooms, updating
-changed expiries, and deleting removed rooms. Unchanged rooms produce no row
-writes, including when another device or app launch uploads the same list.
+Personal mentions and Slack threads you started or follow bypass room blocks.
+Seen events remain silent even for those exceptions. Decrypted personal mentions
+are recognized from the user IDs in `m.mentions`. Room-wide mentions, generic
+highlights and high priority cannot bypass a block. The extension discards
+edits, redactions and reactions to other people's messages.
+
+Both gateway entry points share per-device event deduplication and APNs
+collapse IDs. Transient failures release their lease for Matrix to retry.
 
 Relay installs the account-level `com.silvermarcs.relay.mention` override ahead
 of room mutes, below the global master switch. It uses `m.mentions.user_ids`,
 requests the normal message push, and adds an exact mention tweak. Matrix push
-rules are shared with other clients on the same account. The app checks the
-rule at launch and when the suppression list changes. It does not unmute or
-unarchive chats. Launch the updated app on each device to register the new
-pusher format and apply the rule.
+rules are shared with other clients on the same account. The app checks these
+rules at launch and when reconnecting notifications.
 
-The `event_id_only` format discards push-rule tweaks, so updated pushers use the
-standard Matrix callback. That callback can include sender/room metadata and
-unencrypted message content. The Worker ignores this content and never stores,
-logs, or forwards it to APNs. It reads only event/room/device IDs and the exact
-mention tweak; generic `highlight` or high priority is not proof of a mention.
-Older event-ID-only pushers still work for ordinary notifications.
-
-Unencrypted Matrix messages and Beeper bridge events with visible mention
-metadata support this server-side exception. Fully encrypted Matrix events
-whose mention metadata is also encrypted cannot be classified by the server.
-Reliable mention-only alerts for those muted rooms require on-device filtering
-with Apple's separately approved notification-filtering entitlement. Relay
-does not currently have that entitlement, and does not bypass muting for all
-encrypted events as a workaround. When the extension decrypts a delivered
-message, its preview uses the real recipients to identify it as a mention.
+Relay uses the standard Matrix callback for its mention and thread tweaks.
+The callback may include sender and room metadata and unencrypted content.
+The Worker ignores this content and never stores, logs or forwards it to APNs.
 
 The app requests notification permission after login and registers automatically
 at launch or when returning to the foreground. Settings has one Notifications
@@ -141,15 +138,26 @@ a provisioning profile with the Push Notifications capability.
 The app's Notification Service Extension prepares previews on iPhone, iPad,
 and Mac. Relay shares its existing Matrix login and backup decryption key only
 with that signed extension through Keychain. The extension fetches the notified
-event, checks the backup version, retrieves that session's encrypted key, and
-optionally looks up the sender's display name. It does not start sync, open the
-app database, or maintain a second Olm account. The Worker receives no Matrix
-credentials or decryption keys.
+event and decrypts encrypted messages on the device. It does not start sync,
+open the app database, or maintain a second Olm account. The Worker receives
+no Matrix credentials or decryption keys.
+
+The extension caches room and sender details for one hour, falling back to
+older details if a refresh fails. Thumbnails are reused by media URI. For
+encrypted messages it reuses the last verified encrypted session backup per
+room and sending device for up to 24 hours. On a miss, session change or
+decryption failure it checks the backup version and fetches the session again.
+The cache is scoped to the homeserver, account and device. It contains no
+message bodies, recovery key or decrypted session keys. A normal message
+with a warm cache needs only the event request.
 
 Open Relay once after installation or login to enable previews. Keychain access
 is available after the device's first unlock following a restart. If the key
 has not reached Beeper's backup yet, the device is offline, or the extension
-times out, the original “New message” alert is the fallback.
+times out, eligible messages use the original alert. Known blocked rooms stay
+quiet unless the extension has already identified an exception. If the system
+never runs the extension or it fails to call the handler, the original APNs
+alert can still appear.
 
 `DELETE /devices/{installationID}` uses the shared bearer secret. On logout, also
 remove the Matrix pusher using the app's authenticated Matrix session.
@@ -162,7 +170,7 @@ thread, the app calls
 The Worker records each one as already delivered to every registered device,
 so a later push for it sends nothing. This is not a read receipt: the chat's
 read state on Matrix is unchanged. A push already sent to APNs is not
-recalled; the app keeps that banner quiet if it arrives while Relay is open.
+recalled. The extension can still suppress it if seen locally.
 The app retains up to 2,000 observed message IDs for 24 hours across launches,
 using the time they were shown rather than a bridge's original send time.
 Failed reports stay queued and retry on new observations and activation; iOS
@@ -189,8 +197,7 @@ reply. The first two set a `com.silvermarcs.relay.thread` tweak of `started`
 or `followed`, which bypasses room suppression like a mention, so a thread
 you follow still alerts in a muted chat. `com.silvermarcs.relay.thread_room_mention`
 lets `@channel` and `@here` in a thread alert like in the channel itself,
-without bypassing room suppression. The Worker logs only which of the two
-matched and whether the chat was muted.
+without bypassing room suppression.
 
 ## Local development
 
@@ -205,3 +212,16 @@ npm run dev
 `npm run build` bundles without deploying. Local enrollment and database access
 can be checked with Wrangler; verify real APNs delivery on the deployed Worker
 and an actual device.
+
+Run the extension's filtering and fallback checks from the repository root
+on macOS using a temporary output directory.
+
+```sh
+out=$(mktemp -d)
+xcslot run -- swiftc -target arm64-apple-macos26.2 \
+  SharedNotifications/{NotificationFilter,KeychainItem}.swift \
+  NotificationService/{NotificationDelivery,NotificationPreview}.swift \
+  scripts/test_notification_filter.swift -o "$out/filter-tests" && "$out/filter-tests"
+rm -f "$out/filter-tests"
+rmdir "$out"
+```
