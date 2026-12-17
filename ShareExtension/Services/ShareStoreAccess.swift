@@ -19,8 +19,8 @@ enum ShareStoreAccess {
 
     /// Closes the store once commands still running finish, then hands it
     /// back. A suspended extension still holding it would lock the app out,
-    /// so this must finish before the share sheet is dismissed. Commands that
-    /// arrive later can't reopen it without the share lock.
+    /// so this must finish before the share sheet is dismissed. The runtime
+    /// refuses commands that arrive meanwhile, and the share lock later ones.
     static func close() async {
         let runtime = MatrixRuntime.shared
         await runtime.closeWhenIdle()

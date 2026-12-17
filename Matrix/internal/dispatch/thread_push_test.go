@@ -74,9 +74,23 @@ func TestRelayOverrides(t *testing.T) {
 		if err = ensureOverrides(context.Background(), cli, rules, me); err != nil {
 			t.Fatal(err)
 		}
-		if writes.Load() != 4 {
-			t.Fatalf("expected four total writes including migration, got %d", writes.Load())
+		if writes.Load() != 5 {
+			t.Fatalf("expected five total writes including migration, got %d", writes.Load())
 		}
+	}
+	// Only the bot's thread polls are suggestions. Approval requests
+	// from the Claude Duet ghost should still reach the regular rules.
+	var suggestion event.Event
+	if err := json.Unmarshal([]byte(`{"type":"m.room.encrypted","content":{"m.relates_to":{"rel_type":"m.thread","event_id":"$root"}}}`), &suggestion); err != nil {
+		t.Fatal(err)
+	}
+	suggestion.Sender = duetBotID
+	if got := rules.GetMatchingRule(pushTestRoom{}, &suggestion); got == nil || got.RuleID != suggestionsSilenceRuleID || got.Actions.Should().Notify {
+		t.Errorf("Duet suggestion was not silenced: %+v", got)
+	}
+	suggestion.Sender = duetGhostPrefix + "cagt:beeper.local"
+	if got := rules.GetMatchingRule(pushTestRoom{}, &suggestion); got != nil {
+		t.Errorf("Duet approval intercepted by %s", got.RuleID)
 	}
 	for _, tc := range []struct {
 		root, extra, rule string

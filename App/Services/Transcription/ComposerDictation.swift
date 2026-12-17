@@ -78,11 +78,11 @@ final class ComposerDictation {
                     #if os(iOS)
                     let session = AVAudioSession.sharedInstance()
                     try session.setCategory(.record, mode: .default)
+                    ownsAudioSession = true
                     // Recording otherwise suppresses the microphone-ready and
                     // Send haptics while the audio session is active.
                     try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
                     try session.setActive(true)
-                    ownsAudioSession = true
                     #endif
                     let url = URL.temporaryDirectory.appending(path: "dictation-\(UUID().uuidString).m4a")
                     let recorder = try AVAudioRecorder(url: url, settings: [
@@ -134,7 +134,11 @@ final class ComposerDictation {
         #if os(iOS)
         guard ownsAudioSession else { return }
         ownsAudioSession = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        // Back to the system's default: left on .record, the session would
+        // silence everything the app plays until it relaunches.
+        try? session.setCategory(.soloAmbient, mode: .default)
         #endif
     }
 }

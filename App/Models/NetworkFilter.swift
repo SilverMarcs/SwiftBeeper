@@ -23,15 +23,12 @@ struct NetworkFilter: Hashable {
         if let workspace = account.workspace, !workspace.name.isBlank {
             title = workspace.name
             subtitle = account.network
-            let workspaceImage = workspace.imgURL.flatMap { $0.isBlank ? nil : $0 }
-            imageURL = workspaceImage ?? account.networkImgURL
-            isWorkspaceImage = workspaceImage != nil
         } else {
             title = account.network
             subtitle = sharesNetwork ? Self.loginName(of: account) : nil
-            imageURL = account.networkImgURL
-            isWorkspaceImage = false
         }
+        imageURL = account.badgeImageURL
+        isWorkspaceImage = account.workspace?.imgURL?.isBlank == false
     }
 
     /// A symbol for the network while its logo loads, or when its bridge

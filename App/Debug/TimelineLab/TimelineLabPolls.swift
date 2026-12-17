@@ -1,7 +1,8 @@
 #if DEBUG
 import Foundation
 
-/// The polls lab chat: the polls bridges send, in each state a poll can be in.
+/// The polls lab chat: the polls bridges send, in each state a poll can be in,
+/// and the suggested replies Claude Duet's bridge sends as one.
 enum TimelineLabPolls {
     static func messages(chatID: String) -> [Message] {
         let ann = person("ann", "Ann Lee")
@@ -10,12 +11,10 @@ enum TimelineLabPolls {
         let me = ChatParticipant(id: "@me:lab", username: nil, fullName: "Me", imgURL: nil, isSelf: true)
         return [
             text(1, chatID, isSender: true, "Can you build the next-question hint?"),
-            text(2, chatID, isSender: false, "Draft PRs are open. For screenshots the task needs a headless Chromium in a scratch folder. Okay to install it?"),
-            poll(3, chatID, isSender: false, "Suggested replies", Poll(
-                maxSelections: 1,
-                answers: [answer("0", "Install it"), answer("1", "Not yet")],
-                isUndisclosed: nil, isEnded: nil, mySelections: [], voterCount: 0
-            )),
+            suggesting(2, chatID, "Draft PRs are open. For screenshots the task needs a headless Chromium in a scratch folder. Okay to install it?",
+                       ["Install it", "Not yet"]),
+            suggesting(3, chatID, "Your leave email hasn't gone out yet.",
+                       ["Yes, draft it to my manager and copy HR", "Leave it for now, I'll write it myself tomorrow"], picked: "1"),
             poll(4, chatID, isSender: false, "Where for dinner Friday?", Poll(
                 maxSelections: 1,
                 answers: [
@@ -53,6 +52,16 @@ enum TimelineLabPolls {
 
     private static func text(_ index: Int, _ chatID: String, isSender: Bool, _ body: String) -> Message {
         TimelineLabFixture.message(index: index, chatID: chatID, isSender: isSender, text: body)
+    }
+
+    private static func suggesting(_ index: Int, _ chatID: String, _ body: String, _ replies: [String], picked: String? = nil) -> Message {
+        var message = text(index, chatID, isSender: false, body)
+        message.suggestedReplies = SuggestedReplies(
+            pollID: "\(message.id)-replies",
+            options: replies.enumerated().map { SuggestedReply(id: String($0.offset), text: $0.element) },
+            pickedID: picked
+        )
+        return message
     }
 
     private static func poll(_ index: Int, _ chatID: String, isSender: Bool, _ question: String, _ poll: Poll) -> Message {

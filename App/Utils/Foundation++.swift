@@ -8,16 +8,6 @@ extension Calendar {
     static let app = Calendar.autoupdatingCurrent
 }
 
-extension String {
-    var trimmed: String {
-        trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    var isBlank: Bool {
-        trimmed.isEmpty
-    }
-}
-
 extension URL {
     var mimeType: String {
         UTType(filenameExtension: pathExtension)?.preferredMIMEType ?? "application/octet-stream"

@@ -4,7 +4,7 @@ import SwiftUI
 /// Searching shows matching chats, then matching messages.
 struct ChatListView: View {
     @Environment(ChatStore.self) private var chatStore
-    @AppStorage(ChatNetworkIcons.storageKey) private var showsNetworkIcons = true
+    @AppStorage(ChatNetworkIcons.storageKey, store: ChatNetworkIcons.store) private var showsNetworkIcons = true
     /// How many rows before the end the next page starts loading.
     private static let prefetchDistance = 10
 

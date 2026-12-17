@@ -38,9 +38,11 @@ struct GalleryRun {
     private func accepts(_ next: Message) -> Bool {
         guard !isClosed, let head = messages.first, let last = messages.last,
               head.isGalleryPhoto || head.isGalleryText || head.isAlbumAnnouncement,
-              // The row's reply quote, thread footer, and thread label come
-              // from its first message, so later ones can't carry their own.
-              !next.hasReply, next.thread == nil, next.isThreadBroadcast == head.isThreadBroadcast,
+              // The row's reply quote, suggested replies, thread footer, and
+              // thread label come from its first message, so later ones can't
+              // carry their own.
+              !next.hasReply, next.thread == nil, next.suggestedReplies == nil,
+              next.isThreadBroadcast == head.isThreadBroadcast,
               next.threadRootID == head.threadRootID
         else { return false }
 

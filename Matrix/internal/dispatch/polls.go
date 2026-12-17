@@ -144,7 +144,8 @@ func (s *Dispatcher) roomPowerLevels(ctx context.Context, roomID id.RoomID) *eve
 }
 
 // votePoll replaces the user's vote on a poll with answerIDs; none withdraws
-// it. The response uses the poll's own namespace, unstable or stable.
+// it, and returns once the server has the vote. The response uses the poll's
+// own namespace, unstable or stable.
 func (s *Dispatcher) votePoll(ctx context.Context, input json.RawMessage) (any, error) {
 	var req struct {
 		ChatID    string   `json:"chatID"`
@@ -196,7 +197,11 @@ func (s *Dispatcher) votePoll(ctx context.Context, input json.RawMessage) (any, 
 		unstable.Response.Answers = answers
 		content = unstable
 	}
-	if _, err = cli.Send(ctx, roomID, responseType, content, false, false); err != nil {
+	sent, err := cli.Send(ctx, roomID, responseType, content, false, false)
+	if err == nil {
+		err = s.sends.wait(ctx, cli, sent)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("failed to vote: %w", err)
 	}
 	return wire.Success, nil

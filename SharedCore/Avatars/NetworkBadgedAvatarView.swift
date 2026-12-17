@@ -4,8 +4,8 @@ import SwiftUI
 /// in the bottom trailing corner. The avatar is cut away around the badge,
 /// so the gap shows whatever is behind the row, selected or not. Without a
 /// badge image it's the plain avatar.
-struct NetworkBadgedAvatarView: View {
-    let chat: Chat
+struct NetworkBadgedAvatarView<Source: AvatarChat>: View {
+    let chat: Source
     let dimension: CGFloat
     let networkImageURL: String?
 

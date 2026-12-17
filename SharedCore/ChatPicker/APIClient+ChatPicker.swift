@@ -19,6 +19,13 @@ extension APIClient {
         struct Arguments: Encodable { let chatID: String }
         return try await execute("get-chat", arguments: Arguments(chatID: id))
     }
+
+    /// Every login with its network's logo, from the local database alone.
+    static func pickerAccounts() async throws -> [Account] {
+        struct Response: Decodable { let accounts: [Account] }
+        let response: Response = try await execute("list-accounts", arguments: EmptyArguments())
+        return response.accounts
+    }
 }
 
 /// The primary inbox across every account, as the app lists it by default.

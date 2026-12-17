@@ -44,7 +44,8 @@ type Workspace struct {
 }
 
 type AccountCapabilities struct {
-	// Threads means replies go into threads, as on Slack and ChatGPT Dots.
+	// Threads means replies go into threads, as on Slack, ChatGPT Dots and
+	// Claude Duet.
 	Threads bool `json:"threads"`
 	// ThreadBroadcasts allows a thread reply to also appear in the main chat.
 	ThreadBroadcasts bool `json:"threadBroadcasts"`
@@ -52,6 +53,10 @@ type AccountCapabilities struct {
 
 type SessionOutput struct {
 	User     User      `json:"user"`
+	Accounts []Account `json:"accounts"`
+}
+
+type AccountsOutput struct {
 	Accounts []Account `json:"accounts"`
 }
 
@@ -171,6 +176,24 @@ type Message struct {
 	// Poll is the options and votes of a poll; nil for any other message.
 	// Text holds its question.
 	Poll *Poll `json:"poll,omitempty"`
+	// SuggestedReplies are replies the sender offers to this message; nil
+	// when it offers none or they expired.
+	SuggestedReplies *SuggestedReplies `json:"suggestedReplies,omitempty"`
+}
+
+// SuggestedReplies is a set of replies to pick one from, as Claude Duet
+// offers under its messages. Picking one is a vote on the poll behind it.
+type SuggestedReplies struct {
+	PollID  string           `json:"pollID"`
+	Options []SuggestedReply `json:"options"`
+	// PickedID is the option the user picked; empty before they do.
+	PickedID string `json:"pickedID,omitempty"`
+}
+
+// SuggestedReply is one reply to pick.
+type SuggestedReply struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
 }
 
 // Poll is a poll's options with everyone's current votes, counted as MSC3381

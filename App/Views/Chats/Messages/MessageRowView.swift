@@ -114,6 +114,12 @@ struct MessageRowView: View {
                     topOverlap: Self.stackSpacing + ChatVisualStyle.reactionPillOverlap
                 )
 
+                if let suggestions = message.suggestedReplies {
+                    SuggestedRepliesView(suggestions: suggestions, chatID: message.chatID)
+                        // A new set starts unpicked.
+                        .id(suggestions.pollID)
+                }
+
                 if !isInThread, let thread = message.thread, thread.replyCount > 0 {
                     ThreadSummaryButton(message: message, summary: thread, chat: chat)
                 } else if isInThread, message.isThreadBroadcast == true {

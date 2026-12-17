@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import Observation
 
@@ -20,11 +19,10 @@ final class ChatPickerModel {
     var query = ""
     /// In the order they were picked; at most one unless several are allowed.
     private(set) var selectedChats: [PickerChat] = []
+    /// The logo badging each login's chats, by account ID.
+    private(set) var networkImageURLs: [String: String] = [:]
 
     @ObservationIgnored private let allowsMultipleSelection: Bool
-    /// Cleared by `stop()`, so loading an avatar doesn't reopen a store that
-    /// was handed back.
-    @ObservationIgnored private var isActive = true
 
     init(allowsMultipleSelection: Bool) {
         self.allowsMultipleSelection = allowsMultipleSelection
@@ -41,11 +39,11 @@ final class ChatPickerModel {
     }
 
     func isSelected(_ chat: PickerChat) -> Bool {
-        selectedChats.contains(chat)
+        selectedChats.contains { $0.id == chat.id }
     }
 
     func toggle(_ chat: PickerChat) {
-        if let index = selectedChats.firstIndex(of: chat) {
+        if let index = selectedChats.firstIndex(where: { $0.id == chat.id }) {
             selectedChats.remove(at: index)
         } else if allowsMultipleSelection {
             selectedChats.append(chat)
@@ -58,7 +56,10 @@ final class ChatPickerModel {
     /// share sheet's suggestions, is listed first and selected.
     func load(suggestedChatID: String? = nil) async {
         do {
+            async let accounts = APIClient.pickerAccounts()
             recentChats = try await APIClient.recentPickerChats()
+            // Without them the avatars only go unbadged.
+            networkImageURLs = (try? await accounts)?.networkImageURLs ?? [:]
             await selectSuggestedChat(suggestedChatID)
             phase = .ready
         } catch {
@@ -68,11 +69,6 @@ final class ChatPickerModel {
 
     func fail(_ message: String) {
         phase = .failed(message)
-    }
-
-    /// Stops loading avatars, once the picker is on its way out.
-    func stop() {
-        isActive = false
     }
 
     /// Debounced, and cancelled by the next keystroke.
@@ -102,12 +98,5 @@ final class ChatPickerModel {
         guard let chat else { return }
         recentChats = [chat] + recentChats.filter { $0.id != chat.id }
         selectedChats = [chat]
-    }
-
-    /// Avatars come from the core's media cache, downloading what's missing.
-    func avatar(for chat: PickerChat) async -> CGImage? {
-        guard isActive, let source = chat.avatarURL,
-              let file = try? await MatrixRuntime.shared.localAsset(source) else { return nil }
-        return ImageThumbnail.make(contentsOf: file, maximumPixelSize: 120)
     }
 }

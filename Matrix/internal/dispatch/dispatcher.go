@@ -71,6 +71,8 @@ func (s *Dispatcher) Execute(ctx context.Context, action string, input json.RawM
 	switch action {
 	case "session":
 		return s.getSession(ctx)
+	case "list-accounts":
+		return s.listAccounts(ctx)
 	case "list-chats":
 		return s.listChats(ctx, input, chatPageSize)
 	case "search-chats":

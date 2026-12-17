@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A chat's own image, a group collage, or the other participant's avatar.
-struct ChatAvatarView: View {
-    let chat: Chat
+struct ChatAvatarView<Source: AvatarChat>: View {
+    let chat: Source
     let dimension: CGFloat
     var allowsFullscreen: Bool = false
 
@@ -40,7 +40,7 @@ struct ChatAvatarView: View {
         if let otherParticipant = chat.otherParticipant {
             return otherParticipant.displayName
         }
-        if let senderName = chat.preview?.senderName, !senderName.isBlank {
+        if let senderName = chat.previewSenderName, !senderName.isBlank {
             return senderName
         }
         return chat.displayTitle
@@ -48,7 +48,7 @@ struct ChatAvatarView: View {
 
     /// Everyone but the user, or everyone when the user is the only one listed.
     private var groupParticipants: [ChatParticipant] {
-        let others = chat.participants?.items.filter { $0.isSelf != true } ?? []
+        let others = chat.otherParticipants
         return others.isEmpty ? (chat.participants?.items ?? []) : others
     }
 }

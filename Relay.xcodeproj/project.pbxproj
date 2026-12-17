@@ -10,6 +10,7 @@
 		1B64E10309BE47A0BC591001 /* RelayUpdates in Frameworks */ = {isa = PBXBuildFile; productRef = 1B64E10309BE47A0BC591003 /* RelayUpdates */; };
 		EA5DB29634D72B6B9B10F9FF /* ShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = DBB80B6C3C148CA8B4BF14BB /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4900F6EF78F8F5B2F3228ECA /* SwiftMediaViewer in Frameworks */ = {isa = PBXBuildFile; productRef = FA828B92661D73409A155297 /* SwiftMediaViewer */; };
+		5C1E7A90B3D84F62A1C07E41 /* SwiftMediaViewer in Frameworks */ = {isa = PBXBuildFile; productRef = 5C1E7A90B3D84F62A1C07E42 /* SwiftMediaViewer */; };
 		65E043351D7771289EF3323C /* SwiftOGG in Frameworks */ = {isa = PBXBuildFile; productRef = 7A21AB7F64A017C4E07D2E60 /* SwiftOGG */; };
 		83EED2CC0BBF097DADEFEA72 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A83D128B2CDFDD7CC54624BF /* Foundation.framework */; };
 		DF86C09A0A3F1D1EC466A44C /* NotificationService.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 11FC9977EF4CDE3788CA600F /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -143,6 +144,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9767810EF07E7B23B55B5EE1 /* RelayCore.framework in Frameworks */,
+				5C1E7A90B3D84F62A1C07E41 /* SwiftMediaViewer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -295,6 +297,9 @@
 				BA374D52FB53E9EDAE0D9393 /* SharedCore */,
 			);
 			name = ShareExtension;
+			packageProductDependencies = (
+				5C1E7A90B3D84F62A1C07E42 /* SwiftMediaViewer */,
+			);
 			productName = ShareExtension;
 			productReference = DBB80B6C3C148CA8B4BF14BB /* ShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -1051,6 +1056,11 @@
 			productName = SwiftOGG;
 		};
 		FA828B92661D73409A155297 /* SwiftMediaViewer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 289DEDE04374286A5643DFAA /* XCRemoteSwiftPackageReference "SwiftMediaViewer" */;
+			productName = SwiftMediaViewer;
+		};
+		5C1E7A90B3D84F62A1C07E42 /* SwiftMediaViewer */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 289DEDE04374286A5643DFAA /* XCRemoteSwiftPackageReference "SwiftMediaViewer" */;
 			productName = SwiftMediaViewer;

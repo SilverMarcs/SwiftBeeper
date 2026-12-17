@@ -19,11 +19,12 @@ import (
 var errSkipEvent = errors.New("skip event")
 
 // mapEventToMessage maps a message, sticker or poll event; anything else,
-// edits included, returns errSkipEvent. members holds the senders' profiles
+// edits included, returns errSkipEvent, as do suggested replies, which are
+// part of the message they answer. members holds the senders' profiles
 // by user ID. A poll's votes are counted separately, by applyPollVotes.
 func (s *Dispatcher) mapEventToMessage(evt *database.Event, members map[string]wire.User, reactions map[id.EventID][]wire.Reaction) (wire.Message, error) {
 	evtType := evt.GetType().Type
-	if evt.RelationType == event.RelReplace || !isTimelineMessageType(evtType) {
+	if evt.RelationType == event.RelReplace || !isTimelineMessageType(evtType) || isSuggestedReplies(evt) {
 		return wire.Message{}, errSkipEvent
 	}
 	message := wire.Message{

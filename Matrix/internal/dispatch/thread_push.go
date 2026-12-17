@@ -36,7 +36,8 @@ const (
 	threadStartedRuleID     = RelayRulePrefix + "thread_started"
 	threadRoomMentionRuleID = RelayRulePrefix + "thread_room_mention"
 	// gomuks keeps replies this rule silences out of unread counts and sorting.
-	threadSilenceRuleID = hicli.QuietThreadRuleID
+	threadSilenceRuleID      = hicli.QuietThreadRuleID
+	suggestionsSilenceRuleID = hicli.QuietSuggestionsRuleID
 	// When a followed thread was last active, in Unix milliseconds. Kept in
 	// the rule so every device prunes the same threads.
 	threadActiveTweak = pushrules.PushActionTweak(RelayRulePrefix + "thread_active")
@@ -237,6 +238,7 @@ func fixedOverrides(me id.UserID) pushrules.PushRuleArray {
 		{RuleID: mentionRuleID, Conditions: []*pushrules.PushCondition{mention}, Actions: append(notifyActions(), highlight)},
 		{RuleID: threadStartedRuleID, Conditions: startedConditions(me), Actions: notifyActions()},
 		{RuleID: threadRoomMentionRuleID, Conditions: roomMentionConditions(), Actions: notifyActions()},
+		{RuleID: suggestionsSilenceRuleID, Conditions: suggestionsConditions(), Actions: pushrules.PushActionArray{}},
 		{RuleID: threadSilenceRuleID, Conditions: silenceConditions(), Actions: pushrules.PushActionArray{}},
 	}
 }
@@ -329,6 +331,16 @@ func roomMentionConditions() []*pushrules.PushCondition {
 func silenceConditions() []*pushrules.PushCondition {
 	return []*pushrules.PushCondition{
 		{Kind: pushrules.KindEventMatch, Key: "sender", Pattern: slackGhostPattern},
+		{Kind: pushrules.KindEventMatch, Key: relatesToTypeKey, Pattern: string(event.RelThread)},
+	}
+}
+
+// The Claude Duet bridge bot's thread messages: suggested replies. Claude's
+// approval requests come from its ghost and still notify. This only silences
+// the bot, so its place among the Slack rules doesn't matter.
+func suggestionsConditions() []*pushrules.PushCondition {
+	return []*pushrules.PushCondition{
+		{Kind: pushrules.KindEventMatch, Key: "sender", Pattern: string(duetBotID)},
 		{Kind: pushrules.KindEventMatch, Key: relatesToTypeKey, Pattern: string(event.RelThread)},
 	}
 }
