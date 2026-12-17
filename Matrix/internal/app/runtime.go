@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"runtime/debug"
 	"time"
 
@@ -96,6 +97,9 @@ func (r *Runtime) Execute(ctx context.Context, command Command, input json.RawMe
 		return wire.Success, nil
 	case "local-asset":
 		path, err := r.dispatcher.LocalAsset(ctx, command.URL)
+		if errors.Is(err, dispatch.ErrAssetDownloading) {
+			return map[string]any{"downloading": true}, nil
+		}
 		return map[string]any{"path": path}, err
 	case "stage-upload":
 		return r.dispatcher.StageUpload(command.Path, command.FileName, command.MimeType, r.cfg.StateDir)

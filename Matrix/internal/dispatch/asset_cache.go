@@ -2,6 +2,8 @@ package dispatch
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,9 +21,15 @@ const (
 	assetCachePruneTarget = maxAssetCacheBytes * 8 / 10
 	// How long one download may take, independent of any one caller.
 	assetDownloadTimeout = 10 * time.Minute
+	// A download that receives nothing for this long has lost its connection.
+	assetStallTimeout = 30 * time.Second
 	// Staged uploads that were never sent are dropped after this long.
 	staleUploadAge = 24 * time.Hour
 )
+
+// ErrAssetDownloading means the caller's time ran out while the download is
+// still making progress. Asking for the same media again joins it.
+var ErrAssetDownloading = errors.New("media is still downloading")
 
 // assetCache shares downloads of the same media between concurrent callers
 // and keeps the cache directory bounded.
@@ -45,7 +53,7 @@ func newAssetCache() *assetCache {
 // a command gives up after the FFI's 20 seconds, which must stay short so the
 // iOS app can close the store before it's suspended, but a slow download
 // carries on and the next request for the same media joins it instead of
-// starting over.
+// starting over. ErrAssetDownloading tells the caller to make that request.
 func (c *assetCache) download(ctx context.Context, path string, fetch func(context.Context) error) (string, error) {
 	c.mu.Lock()
 	flight, running := c.flights[path]
@@ -71,8 +79,40 @@ func (c *assetCache) download(ctx context.Context, path string, fetch func(conte
 		}
 		return path, nil
 	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", ErrAssetDownloading
+		}
 		return "", ctx.Err()
 	}
+}
+
+// stallGuard cancels a download once nothing has arrived for its timeout.
+type stallGuard struct {
+	timer   *time.Timer
+	timeout time.Duration
+}
+
+func newStallGuard(ctx context.Context, timeout time.Duration) (context.Context, *stallGuard) {
+	ctx, cancel := context.WithCancel(ctx)
+	return ctx, &stallGuard{time.AfterFunc(timeout, cancel), timeout}
+}
+
+func (g *stallGuard) stop() { g.timer.Stop() }
+
+// watch returns body, restarting the timeout whenever bytes arrive.
+func (g *stallGuard) watch(body io.Reader) io.Reader { return stallGuardedReader{body, g} }
+
+type stallGuardedReader struct {
+	io.Reader
+	guard *stallGuard
+}
+
+func (r stallGuardedReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n > 0 {
+		r.guard.timer.Reset(r.guard.timeout)
+	}
+	return n, err
 }
 
 // touch marks a cached file as just used, for least-recently-used pruning.

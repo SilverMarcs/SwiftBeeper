@@ -26,7 +26,8 @@ import (
 
 // LocalAsset returns a local file for Matrix media, downloading and
 // decrypting it on the first request. The source is mxc:// or localmxc://.
-// Concurrent requests for the same media share one download.
+// Concurrent requests for the same media share one download. Returns
+// ErrAssetDownloading when ctx expires before the download finishes.
 func (s *Dispatcher) LocalAsset(ctx context.Context, source string) (string, error) {
 	normalized := strings.TrimSpace(source)
 	if strings.HasPrefix(normalized, "localmxc://") {
@@ -69,12 +70,14 @@ func (s *Dispatcher) LocalAsset(ctx context.Context, source string) (string, err
 		if err := os.MkdirAll(cacheDir, 0o700); err != nil {
 			return fmt.Errorf("failed to create asset cache dir: %w", err)
 		}
+		ctx, guard := newStallGuard(ctx, assetStallTimeout)
+		defer guard.stop()
 		resp, err := s.rt.Client().Client.Download(ctx, parsedMXC)
 		if err != nil {
 			return fmt.Errorf("failed to download asset: %w", err)
 		}
 		defer resp.Body.Close()
-		if err = streamToCache(resp.Body, decrypt, cacheDir, cachePath); err != nil {
+		if err = streamToCache(guard.watch(resp.Body), decrypt, cacheDir, cachePath); err != nil {
 			return err
 		}
 		s.assets.pruneSoon(cacheDir, s.uploadRootDir())

@@ -186,10 +186,18 @@ actor MatrixRuntime {
         closeWaiters = []
     }
 
-    /// The core's cached file for Matrix media.
+    /// The core's cached file for Matrix media. One command waits 20 seconds
+    /// at most, so a slow download takes several, each joining the last one's.
+    /// It gives up when the store has to close, which those waits would delay.
     func localAsset(_ source: String) async throws -> URL {
-        let response = try await command("local-asset", ["url": source])
-        return URL(filePath: try JSONDecoder().decode(MatrixLocalAsset.self, from: response).path)
+        while true {
+            let response = try await command("local-asset", ["url": source])
+            if let path = try JSONDecoder().decode(MatrixLocalAsset.self, from: response).path {
+                return URL(filePath: path)
+            }
+            try Task.checkCancellation()
+            guard keepsOpen, !closesWhenIdle else { throw MatrixError.operationFailed }
+        }
     }
 
     /// Deletes the core's downloaded media.
@@ -263,7 +271,8 @@ private nonisolated struct CoreConfiguration: Encodable {
 /// The error the core reports in place of a command's result.
 private nonisolated struct MatrixCommandFailure: Decodable { let error: String? }
 
-private nonisolated struct MatrixLocalAsset: Decodable { let path: String }
+/// The path is missing while the media is still downloading.
+private nonisolated struct MatrixLocalAsset: Decodable { let path: String? }
 
 /// Passes JSON to a core entry point, which reads it only during the call.
 nonisolated func withJSONCString<Result>(_ json: Data, _ body: (UnsafeMutablePointer<CChar>) -> Result) -> Result {
