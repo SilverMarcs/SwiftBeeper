@@ -33,11 +33,11 @@ struct VideoAttachmentView: View {
     var body: some View {
         let size = MediaBubbleSize.fitting(attachment.size)
         ZStack {
-            if playback.hasPlayer {
+            if let player = playback.player {
                 #if os(macOS)
-                MacVideoPlayer(player: playback.player)
+                MacVideoPlayer(player: player)
                 #else
-                VideoPlayerLayerView(player: playback.player)
+                VideoPlayerLayerView(player: player)
                     // Above the UIKit view, which would otherwise take the tap.
                     .overlay {
                         Button {

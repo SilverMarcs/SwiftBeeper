@@ -1,14 +1,19 @@
 import AVFoundation
 import Observation
+import OSLog
+
+private let logger = Logger(subsystem: "Relay", category: "AttachmentVideoPlayback")
 
 /// Owns one video bubble's looping player, so the loading indicator covers
 /// both the download and AVFoundation's preparation. Actual playback (not
-/// just a ready item) ends the initial loading state.
+/// just a ready item) ends the initial loading state. A player whose videos
+/// all failed goes back to the failed state, where the bubble offers a retry.
 @MainActor
 @Observable
 final class AttachmentVideoPlayback {
-    let player = AVQueuePlayer()
-    private(set) var hasPlayer = false
+    /// Every load gets a new player: once iOS's media services restart, players
+    /// made before that never play again.
+    private(set) var player: AVQueuePlayer?
     private(set) var isReadyForPlayback = false
     private(set) var hasFailed = false
 
@@ -17,6 +22,7 @@ final class AttachmentVideoPlayback {
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var loadedSource: String?
     @ObservationIgnored private var looper: AVPlayerLooper?
+    @ObservationIgnored private var looperObservation: NSKeyValueObservation?
     @ObservationIgnored private var currentItemObservation: NSKeyValueObservation?
     @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
     @ObservationIgnored private var playbackObservation: NSKeyValueObservation?
@@ -28,7 +34,7 @@ final class AttachmentVideoPlayback {
             await loadingTask.value
             return
         }
-        if hasPlayer, !hasFailed, loadedSource == source {
+        if let player, !hasFailed, loadedSource == source {
             player.play()
             return
         }
@@ -47,14 +53,15 @@ final class AttachmentVideoPlayback {
         generation = UUID()
         loadingTask?.cancel()
         loadingTask = nil
+        looperObservation = nil
         currentItemObservation = nil
         itemStatusObservation = nil
         playbackObservation = nil
         looper?.disableLooping()
         looper = nil
-        player.pause()
-        player.removeAllItems()
-        hasPlayer = false
+        player?.pause()
+        player?.removeAllItems()
+        player = nil
         isReadyForPlayback = false
         hasFailed = false
         loadedSource = nil
@@ -74,8 +81,13 @@ final class AttachmentVideoPlayback {
             }
             try Task.checkCancellation()
             guard self.generation == generation else { return }
+            let player = AVQueuePlayer()
             player.isMuted = muted
-            looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(asset: asset))
+            let looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(asset: asset))
+            self.looper = looper
+            looperObservation = looper.observe(\.status) { [weak self] _, _ in
+                Task { @MainActor [weak self] in self?.updateReadiness() }
+            }
             // The looper swaps items, so follow each new item's status.
             currentItemObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in self?.observeCurrentItem() }
@@ -83,7 +95,7 @@ final class AttachmentVideoPlayback {
             playbackObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in self?.updateReadiness() }
             }
-            hasPlayer = true
+            self.player = player
             player.play()
         } catch is CancellationError {
             // A row that left the viewport can reuse its cached file next time.
@@ -97,14 +109,22 @@ final class AttachmentVideoPlayback {
     }
 
     private func observeCurrentItem() {
-        itemStatusObservation = player.currentItem?.observe(\.status, options: [.initial, .new]) { [weak self] _, _ in
+        itemStatusObservation = player?.currentItem?.observe(\.status, options: [.initial, .new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.updateReadiness() }
         }
         updateReadiness()
     }
 
     private func updateReadiness() {
-        if player.status == .failed || player.currentItem?.status == .failed {
+        guard let player, let looper else { return }
+        // The queue drops items that fail, so a video that can't play on ends
+        // as an empty queue rather than a failed item.
+        let hasRunOut = player.items().isEmpty && (isReadyForPlayback || looper.status == .failed)
+        if player.status == .failed || player.currentItem?.status == .failed || hasRunOut {
+            if !hasFailed {
+                let error = player.currentItem?.error ?? looper.error ?? player.error
+                logger.error("Video stopped playing: \(String(describing: error), privacy: .public)")
+            }
             hasFailed = true
             isReadyForPlayback = false
         } else if player.currentItem?.status == .readyToPlay, player.timeControlStatus == .playing {
