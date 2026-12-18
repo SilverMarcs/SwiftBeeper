@@ -36,7 +36,8 @@ func (h *eventHub) processSyncComplete(syncComplete *jsoncmd.SyncComplete) {
 		if room != nil && (room.AccountData[event.AccountDataBeeperMute] != nil ||
 			room.AccountData[event.AccountDataRoomTags] != nil ||
 			room.AccountData[accountDataInboxDone] != nil ||
-			room.AccountData[accountDataMarkedUnread] != nil) {
+			room.AccountData[accountDataMarkedUnread] != nil ||
+			room.State[event.StateBridge] != nil) {
 			h.signal(realtimeSignalPushPreferencesChanged)
 			break
 		}

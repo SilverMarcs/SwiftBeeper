@@ -163,3 +163,51 @@ func TestEditSuppressedBeforePreview(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceAvatar(t *testing.T) {
+	for _, tc := range []struct {
+		name, roomAvatar, want string
+		direct                 bool
+	}{
+		{"channel", "", "workspace", false},
+		{"custom", "mxc://test/channel", "channel", false},
+		{"direct", "", "sender", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.Contains(r.URL.Path, "/event/"):
+					fmt.Fprint(w, `{"event_id":"$msg","sender":"@slackgo_user:test","type":"m.room.message","content":{"msgtype":"m.text","body":"hello"}}`)
+				case strings.Contains(r.URL.Path, "/m.room.name"):
+					fmt.Fprint(w, `{"name":"#bugs"}`)
+				case strings.Contains(r.URL.Path, "/m.room.member"):
+					fmt.Fprintf(w, `{"is_direct":%t}`, tc.direct)
+				case strings.Contains(r.URL.Path, "/m.room.avatar"):
+					fmt.Fprintf(w, `{"url":%q}`, tc.roomAvatar)
+				case strings.Contains(r.URL.Path, "/profile/"):
+					fmt.Fprint(w, `{"displayname":"Jasper","avatar_url":"mxc://test/sender"}`)
+				case strings.Contains(r.URL.Path, "/joined_members"):
+					fmt.Fprint(w, `{"joined":{"@other:test":{"display_name":"Other"}}}`)
+				case strings.Contains(r.URL.Path, "/thumbnail/"):
+					fmt.Fprint(w, "\x89PNG\r\n\x1a\n"+path.Base(r.URL.Path))
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			original := httpClient
+			httpClient = server.Client()
+			defer func() { httpClient = original }()
+			req := Request{Credentials: Credentials{Homeserver: server.URL, UserID: "@me:test", AccessToken: "test"},
+				RoomID: "!room:test", EventID: "$msg", WorkspaceIcon: "mxc://test/workspace", CacheDirectory: t.TempDir()}
+			d, err := Fetch(context.Background(), req)
+			if err != nil || d == nil || d.Preview == nil {
+				t.Fatalf("preview failed: %v", err)
+			}
+			if string(d.Preview.Avatar) != "\x89PNG\r\n\x1a\n"+tc.want {
+				t.Errorf("unexpected avatar %q", d.Preview.Avatar)
+			}
+		})
+	}
+}

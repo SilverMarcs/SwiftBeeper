@@ -12,7 +12,12 @@ struct NotificationFilterTests {
         let filter = NotificationFilter(directory: directory)
         let now = Int64(Date.now.timeIntervalSince1970 * 1000)
         let rooms = ["archived": -1, "muted": now + 60_000, "expired": now - 1]
-        try filter.saveRooms(JSONEncoder().encode(rooms))
+        try filter.saveRooms(JSONSerialization.data(withJSONObject: [
+            "rooms": rooms, "workspaceIcons": ["a": "mxc://test/A", "b": "mxc://test/B"]
+        ]))
+        precondition(filter.workspaceIcon(for: "a") == "mxc://test/A")
+        precondition(filter.workspaceIcon(for: "b") == "mxc://test/B")
+        precondition(filter.workspaceIcon(for: "open") == nil)
 
         let json = #"{"preview":{"title":"Sender","body":"Text","senderID":"@a","senderName":"A","isGroup":false},"mentionsMe":true}"#
         let mention = try JSONDecoder().decode(NotificationDecision.self, from: Data(json.utf8))
@@ -58,9 +63,15 @@ struct NotificationFilterTests {
         precondition(!filter.hasSeen(["messageID": "event", "originalEventID": "reaction"]))
         try filter.saveSeen(["event": now - 1])
         try check("open", suppressed: false)
-        try check("open", suppressed: true) { try filter.saveRooms(Data(#"{"open":-1}"#.utf8)) }
+        try check("open", suppressed: true) { try filter.saveRooms(Data(#"{"rooms":{"open":-1}}"#.utf8)) }
+        precondition(filter.workspaceIcon(for: "a") == nil)
         filter.clear()
         try check("open", suppressed: false)
+        // An unwritable logo cache must not interrupt push registration or mute updates.
+        try FileManager.default.createDirectory(at: directory.appending(path: "notifications-icons.json"),
+                                                withIntermediateDirectories: false)
+        try filter.saveRooms(Data(#"{"rooms":{"open":-1},"workspaceIcons":{"open":"mxc://test/A"}}"#.utf8))
+        try check("open", suppressed: true)
         print("Notification filter tests passed")
     }
 }

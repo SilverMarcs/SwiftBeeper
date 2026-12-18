@@ -34,9 +34,10 @@ type Credentials struct {
 
 type Request struct {
 	Credentials
-	RoomID      id.RoomID  `json:"roomID"`
-	EventID     id.EventID `json:"eventID"`
-	RoomBlocked bool       `json:"roomBlocked"`
+	RoomID        id.RoomID           `json:"roomID"`
+	EventID       id.EventID          `json:"eventID"`
+	WorkspaceIcon id.ContentURIString `json:"workspaceIcon"`
+	RoomBlocked   bool                `json:"roomBlocked"`
 	// Optional extension cache for presentation metadata and encrypted backups.
 	CacheDirectory string `json:"cacheDirectory"`
 }
@@ -200,6 +201,9 @@ func Fetch(ctx context.Context, req Request) (*Decision, error) {
 	if isGroup {
 		// Never label a sender's portrait as the group's picture.
 		avatarURL = roomAvatar.URL
+		if avatarURL == "" {
+			avatarURL = req.WorkspaceIcon
+		}
 	} else if roomAvatar.URL != "" {
 		// A direct room can have a contact-specific photo.
 		avatarURL = roomAvatar.URL

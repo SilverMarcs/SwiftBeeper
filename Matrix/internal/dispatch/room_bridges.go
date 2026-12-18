@@ -135,3 +135,30 @@ func (s *Dispatcher) fillNetworkDetails(ctx context.Context, accounts []wire.Acc
 	}
 	return nil
 }
+
+// Each Slack room's bridge publishes the workspace under network, not protocol.
+func (s *Dispatcher) slackWorkspaceIcons(ctx context.Context) (map[id.RoomID]string, error) {
+	cli := s.rt.Client()
+	if cli == nil || cli.Account == nil {
+		return nil, nil
+	}
+	rows, err := cli.DB.Query(ctx, `SELECT cs.room_id, json_extract(e.content, '$.network.avatar_url')
+		FROM current_state cs JOIN event e ON e.rowid=cs.event_rowid
+		WHERE cs.event_type='m.bridge' AND json_extract(e.content, '$.protocol.id') IN ('slackgo','slack')
+		  AND json_extract(e.content, '$.network.avatar_url') LIKE 'mxc://%'
+		ORDER BY e.rowid`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	icons := make(map[id.RoomID]string)
+	for rows.Next() {
+		var room id.RoomID
+		var icon string
+		if err := rows.Scan(&room, &icon); err != nil {
+			return nil, err
+		}
+		icons[room] = icon
+	}
+	return icons, rows.Err()
+}

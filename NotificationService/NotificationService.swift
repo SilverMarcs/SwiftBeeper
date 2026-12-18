@@ -28,6 +28,7 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         input["roomBlocked"] = NotificationFilter.shared.blocksRoom(content.userInfo)
+        input["workspaceIcon"] = NotificationFilter.shared.workspaceIcon(for: roomID)
         input["roomID"] = roomID
         input["eventID"] = eventID
         input["cacheDirectory"] = URL.cachesDirectory.path

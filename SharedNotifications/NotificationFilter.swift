@@ -19,7 +19,20 @@ nonisolated struct NotificationFilter: Sendable {
     }
 
     func saveRooms(_ preferences: Data) throws {
-        try preferences.write(to: file("rooms"), options: .atomic)
+        struct Preferences: Decodable {
+            let rooms: [String: Int64]
+            let workspaceIcons: [String: String]?
+        }
+        let snapshot = try JSONDecoder().decode(Preferences.self, from: preferences)
+        try JSONEncoder().encode(snapshot.rooms).write(to: file("rooms"), options: .atomic)
+        // Optional artwork must not block push registration.
+        try? JSONEncoder().encode(snapshot.workspaceIcons ?? [:]).write(to: file("icons"), options: .atomic)
+    }
+
+    func workspaceIcon(for roomID: String) -> String? {
+        guard let data = try? Data(contentsOf: file("icons")),
+              let icons = try? JSONDecoder().decode([String: String].self, from: data) else { return nil }
+        return icons[roomID]
     }
 
     func saveSeen(_ expiries: [String: Int64]) throws {
@@ -27,7 +40,7 @@ nonisolated struct NotificationFilter: Sendable {
     }
 
     func clear() {
-        for name in ["rooms", "seen"] {
+        for name in ["rooms", "seen", "icons"] {
             try? FileManager.default.removeItem(at: file(name))
         }
     }
