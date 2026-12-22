@@ -4,9 +4,10 @@ import CoreGraphics
 enum MediaBubbleSize {
     static let maxWidth: CGFloat = Device.isMacOrPad ? 400 : 275
     static let maxHeight: CGFloat = 500
-    /// Decode size in pixels — large enough that SMV's fullscreen viewer
-    /// (which reuses the same cached decode) stays sharp.
+    /// Keep timeline previews small. Opening the viewer requests a larger
+    /// decode from the same file so zooming reveals more detail.
     static let decodePixelSize = 650
+    static let viewerPixelSize = 2_560
 
     /// Scales the media down (never up) to fit the bubble bounds, keeping its
     /// aspect ratio. Unknown sizes get a square bubble.

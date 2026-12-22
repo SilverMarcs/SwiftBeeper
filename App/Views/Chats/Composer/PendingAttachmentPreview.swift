@@ -13,10 +13,7 @@ struct PendingAttachmentPreview: View {
         Group {
             if let imageURL, let galleryIndex {
                 SMVGalleryItem(index: galleryIndex) {
-                    // Loading through SwiftMediaViewer at the viewer's size
-                    // warms its cache, so the viewer zooms out of the photo
-                    // itself, not a placeholder. The local preview fills in
-                    // until then, and stays decoded for the sending bubble.
+                    // The sending bubble also uses this local preview.
                     CachedAsyncImage(url: imageURL, targetSize: MediaBubbleSize.decodePixelSize) {
                         if let image = pending.decodedImage()?.image {
                             image.resizable()

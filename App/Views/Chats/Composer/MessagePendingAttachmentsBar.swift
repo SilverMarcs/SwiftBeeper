@@ -11,7 +11,7 @@ struct MessagePendingAttachmentsBar: View {
         if !composer.pendingAttachments.isEmpty {
             let attachments = composer.pendingAttachments
             let imageURLs = attachments.compactMap(PendingAttachmentImageSource.url(for:))
-            SMVGallery(images: imageURLs, targetSize: MediaBubbleSize.decodePixelSize, showsPageIndicator: false) {
+            SMVGallery(images: imageURLs, targetSize: MediaBubbleSize.viewerPixelSize, showsPageIndicator: false) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(attachments) { pending in

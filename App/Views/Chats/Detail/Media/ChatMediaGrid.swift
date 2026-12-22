@@ -14,7 +14,7 @@ struct ChatMediaGrid: View {
 
     var body: some View {
         let gallery = ChatMediaGallery(messages: messages)
-        SMVGallery(images: gallery.imageURLs, targetSize: MediaBubbleSize.decodePixelSize, showsPageIndicator: false) {
+        SMVGallery(images: gallery.imageURLs, targetSize: MediaBubbleSize.viewerPixelSize, showsPageIndicator: false) {
             LazyVGrid(columns: columns, spacing: ImageGalleryLayout.spacing) {
                 ForEach(messages) { message in
                     if let attachment = message.attachments?.first {

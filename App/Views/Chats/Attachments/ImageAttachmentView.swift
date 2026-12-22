@@ -12,8 +12,13 @@ struct ImageAttachmentView: View {
                 if attachment.isGif == true {
                     SMVGIFView(url: url, targetSize: MediaBubbleSize.decodePixelSize)
                 } else {
-                    SMVImage(url: url, targetSize: MediaBubbleSize.decodePixelSize)
-                        .scaledToFill()
+                    SMVGallery(images: [url], targetSize: MediaBubbleSize.viewerPixelSize, showsPageIndicator: false) {
+                        SMVGalleryItem(index: 0) {
+                            CachedAsyncImage(url: url, targetSize: MediaBubbleSize.decodePixelSize)
+                                .scaledToFill()
+                        }
+                        .accessibilityLabel("Photo")
+                    }
                 }
             } else {
                 Color.clear
