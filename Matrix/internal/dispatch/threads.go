@@ -320,6 +320,9 @@ func (s *Dispatcher) loadThreadSummaries(ctx context.Context, roomID id.RoomID, 
 			}
 		}
 		rows.Close()
+		if rows.Err() != nil {
+			return nil
+		}
 	}
 	// The server's bundled aggregation, as of when the root was received.
 	for _, evt := range events {

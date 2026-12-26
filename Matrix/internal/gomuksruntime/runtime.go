@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -21,7 +22,7 @@ import (
 // The upstream gomuks web application and server are not part of Relay.
 type Runtime struct {
 	dataDir string
-	client  *hicli.HiClient
+	client  atomic.Pointer[hicli.HiClient]
 	onEvent func(any)
 }
 
@@ -40,7 +41,7 @@ func New(stateDir string) (*Runtime, error) {
 // Start opens the database and resumes the stored session, if any. It does
 // nothing when the client is already running.
 func (r *Runtime) Start(ctx context.Context) error {
-	if r.client != nil {
+	if r.client.Load() != nil {
 		return nil
 	}
 	if err := os.MkdirAll(r.dataDir, 0o700); err != nil {
@@ -74,18 +75,17 @@ func (r *Runtime) Start(ctx context.Context) error {
 		cli.Stop()
 		return fmt.Errorf("failed to start Matrix client: %w", err)
 	}
-	r.client = cli
+	r.client.Store(cli)
 	return nil
 }
 
 func (r *Runtime) Stop() {
-	if r.client != nil {
-		r.client.Stop()
-		r.client = nil
+	if cli := r.client.Swap(nil); cli != nil {
+		cli.Stop()
 	}
 }
 
-func (r *Runtime) Client() *hicli.HiClient { return r.client }
+func (r *Runtime) Client() *hicli.HiClient { return r.client.Load() }
 
 // SetEventHandler routes sync events straight to their one in-process
 // consumer. Set it before Start.
@@ -102,10 +102,11 @@ func (r *Runtime) emit(evt any) {
 // Logout ends the server session, deletes the local profile and starts a
 // fresh client with no account.
 func (r *Runtime) Logout(ctx context.Context) error {
-	if r.client == nil {
+	cli := r.client.Load()
+	if cli == nil {
 		return errors.New("Matrix client is not running")
 	}
-	_, err := r.client.Client.Logout(ctx)
+	_, err := cli.Client.Logout(ctx)
 	if err != nil && !errors.Is(err, mautrix.MUnknownToken) {
 		return err
 	}
