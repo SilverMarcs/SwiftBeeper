@@ -50,7 +50,9 @@ func (s *Dispatcher) loadRoomPage(ctx context.Context, position *roomPosition) (
 	query := roomSelectBaseQuery + `WHERE sorting_timestamp>0 AND room_type<>'m.space' AND room_id<>?`
 	args := []any{bookmarksRoomID}
 	if position != nil {
-		query += ` AND (sorting_timestamp<? OR (sorting_timestamp=? AND room_id>?))`
+		// The leading bound keeps this one index range. A bare OR makes
+		// SQLite merge two index scans and sort every older room per page.
+		query += ` AND sorting_timestamp<=? AND (sorting_timestamp<? OR room_id>?)`
 		args = append(args, position.ts, position.ts, position.roomID)
 	}
 	query += ` ORDER BY sorting_timestamp DESC,room_id ASC LIMIT ?`
