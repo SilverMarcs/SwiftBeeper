@@ -20,7 +20,8 @@ struct TypingIndicatorView: View {
                         .foregroundStyle(IdentityColor(id: participant.id).nameStyle)
                 }
 
-                TypingBubbleView()
+                TypingDotsView()
+                    .messageBubbleChrome(isOutgoing: false)
             }
 
             Spacer(minLength: 50)

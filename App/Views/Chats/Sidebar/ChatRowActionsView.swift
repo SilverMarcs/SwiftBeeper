@@ -34,9 +34,7 @@ struct ChatRowActionsView: View {
                 }
             }
             .if(placement == .leadingSwipe) { $0.tint(.accentColor) }
-        }
 
-        if placement != .trailingSwipe {
             let isPinned = chat.isPinned == true
             Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin") {
                 Task { await chatStore.setChatPinned(chat.id, pinned: !isPinned) }

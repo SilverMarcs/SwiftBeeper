@@ -30,7 +30,7 @@ final class ComposerDictation {
     ///   - feedback: Told when recording starts, for the composer's haptic.
     ///   - append: Given a nonempty transcript to add to the draft.
     func toggle(
-        provider: any AudioTranscribing,
+        provider: OpenAITranscriber,
         feedback: @escaping @MainActor (DictationFeedback.Kind) -> Void,
         append: @escaping @MainActor (String) -> Void
     ) {

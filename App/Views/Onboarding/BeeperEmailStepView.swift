@@ -13,10 +13,7 @@ struct BeeperEmailStepView: View {
                 #endif
                 .autocorrectionDisabled()
                 .disabled(model.step != .email)
-                .onSubmit {
-                    guard model.canSendCode else { return }
-                    Task { await model.sendCode() }
-                }
+                .onSubmit { Task { await model.submit() } }
         } footer: {
             if model.step == .email {
                 Text("Enter the email address for your Beeper account.")

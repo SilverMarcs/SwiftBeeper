@@ -42,10 +42,9 @@ struct ComposerBarLayout: Layout {
     }
 
     /// The editor's width in a bar `width` wide.
-    static func editorWidth(in width: CGFloat, isFocused: Bool) -> CGFloat {
-        let margin = isFocused ? focusedMargin : restingMargin
-        let leading = margin + rowHeight + spacing
-        return max(width - margin - leading - trailingSlotWidth - trailingSlotInset, 0)
+    static func editorWidth(in width: CGFloat) -> CGFloat {
+        let leading = focusedMargin + rowHeight + spacing
+        return max(width - focusedMargin - leading - trailingSlotWidth - trailingSlotInset, 0)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
