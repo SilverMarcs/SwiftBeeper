@@ -14,10 +14,17 @@ final class ThreadStore {
 
     /// The thread's first message. Nil until loaded when the thread opened
     /// from a reply whose root isn't in the timeline.
-    private(set) var root: Message?
+    private(set) var root: Message? {
+        didSet { rootAndReplies = Self.rootAndReplies(root: root, replies: replies) }
+    }
     /// Replies, oldest first. Server-fetched replies have no timeline
     /// position, so the thread orders by time like the network does.
-    private(set) var replies: [Message] = []
+    private(set) var replies: [Message] = [] {
+        didSet { rootAndReplies = Self.rootAndReplies(root: root, replies: replies) }
+    }
+    /// The root leads the thread like any other message. Stored, so every
+    /// read between changes returns the same array.
+    private var rootAndReplies: [Message]
     private(set) var quotedMessages: [Message.ID: Message] = [:]
     private(set) var hasLoadedTimeline = false
     private(set) var isLoadingTimeline = false
@@ -29,12 +36,18 @@ final class ThreadStore {
     @ObservationIgnored private weak var chatStore: ChatStore?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var loadingQuotedMessageIDs: Set<Message.ID> = []
+    @ObservationIgnored private var timelineMessagesFilter = TimelineMessagesFilter()
 
     init(chat: Chat, rootID: String, root: Message?, chatStore: ChatStore) {
         self.chat = chat
         self.rootID = rootID
         self.root = root
+        self.rootAndReplies = Self.rootAndReplies(root: root, replies: [])
         self.chatStore = chatStore
+    }
+
+    private static func rootAndReplies(root: Message?, replies: [Message]) -> [Message] {
+        (root.map { [$0] } ?? []) + replies
     }
 
     // MARK: - Loading
@@ -141,11 +154,9 @@ extension ThreadStore: TimelineSource {
         ComposerTarget(chatID: chatID, threadRootID: rootID)
     }
 
-    /// The root leads the thread like any other message.
     var timelineMessages: [Message] {
         let shownByOutgoingRows = Set(timelineOutgoingMessages.flatMap(\.confirmedMessageIDs))
-        let replies = shownByOutgoingRows.isEmpty ? replies : replies.filter { !shownByOutgoingRows.contains($0.id) }
-        return (root.map { [$0] } ?? []) + replies
+        return timelineMessagesFilter.messages(rootAndReplies, hiding: shownByOutgoingRows, from: root == nil ? 0 : 1)
     }
 
     var timelineOutgoingMessages: [OutgoingMessage] {
