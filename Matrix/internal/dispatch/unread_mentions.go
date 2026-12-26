@@ -38,12 +38,9 @@ func (s *Dispatcher) listUnreadMentions(ctx context.Context, input json.RawMessa
 			return nil, fmt.Errorf("invalid mention position: %w", err)
 		}
 	} else {
-		room, err := cli.DB.Room.Get(ctx, roomID)
+		room, err := s.chatRoom(ctx, roomID)
 		if err != nil {
 			return nil, err
-		}
-		if room == nil {
-			return nil, fmt.Errorf("Chat not found")
 		}
 		if room.UnreadMessages == 0 && room.UnreadHighlights == 0 {
 			// A room with no unread messages may have no retained receipt.

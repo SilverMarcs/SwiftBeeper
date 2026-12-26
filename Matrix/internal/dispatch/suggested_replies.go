@@ -35,10 +35,7 @@ var suggestedRepliesSQL = `(sender='` + string(duetBotID) + `' AND relation_type
 // with the SDK's event columns so rows scan into database.Event. %s is the
 // slots for the threads' roots.
 var suggestedRepliesQuery = `
-	SELECT rowid, -1,
-	       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
-	       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
-	       megolm_session_id, decryption_error, send_error, reactions, last_edit_rowid, unread_type
+	SELECT rowid, -1, ` + eventColumns + `
 	FROM event
 	WHERE room_id = ? AND relates_to IN (%s) AND redacted_by IS NULL AND ` + suggestedRepliesSQL + `
 	ORDER BY timestamp, rowid`

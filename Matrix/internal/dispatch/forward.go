@@ -47,10 +47,8 @@ func (s *Dispatcher) forwardMessages(ctx context.Context, input json.RawMessage)
 	}
 	roomID := id.RoomID(chatID)
 	cli := s.rt.Client()
-	if room, err := cli.DB.Room.Get(ctx, roomID); err != nil {
-		return nil, fmt.Errorf("failed to get room: %w", err)
-	} else if room == nil {
-		return nil, errors.New("Chat not found")
+	if _, err := s.chatRoom(ctx, roomID); err != nil {
+		return nil, err
 	}
 
 	// Every part is checked before anything is sent.

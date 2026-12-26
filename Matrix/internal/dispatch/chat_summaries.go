@@ -8,6 +8,7 @@ import (
 
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -55,7 +56,11 @@ func (s *Dispatcher) loadRoomPage(ctx context.Context, position *roomPosition) (
 	}
 	query += ` ORDER BY sorting_timestamp DESC,room_id ASC LIMIT ?`
 	args = append(args, roomPageSize)
-	rows, err := s.rt.Client().DB.Query(ctx, query, args...)
+	return queryRooms(s.rt.Client().DB.Query(ctx, query, args...))
+}
+
+// queryRooms scans the rows of a roomSelectBaseQuery query.
+func queryRooms(rows dbutil.Rows, err error) ([]*database.Room, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +82,7 @@ func (s *Dispatcher) loadRoomPage(ctx context.Context, position *roomPosition) (
 // lookup.roomAccounts.
 func (s *Dispatcher) loadChatSummaries(ctx context.Context, rooms []*database.Room, limit int, lookup *accountLookup) (map[id.RoomID]*chatSummary, error) {
 	result, err := s.loadChatMemberSummaries(ctx, rooms, limit, lookup)
-	if err != nil || len(rooms) == 0 {
+	if err != nil {
 		return result, err
 	}
 	return result, s.loadChatPreviews(ctx, rooms, result)

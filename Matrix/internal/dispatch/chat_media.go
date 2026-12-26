@@ -53,17 +53,10 @@ func chatMediaKindSQL(kind, content string) (string, error) {
 // getChatInfo counts the chat's media, files and links. It reads only the
 // local store.
 func (s *Dispatcher) getChatInfo(ctx context.Context, input json.RawMessage) (any, error) {
-	var req struct {
-		ChatID string `json:"chatID"`
-	}
-	if err := decodeJSON(input, &req); err != nil {
-		return nil, err
-	}
-	chatID, err := required(req.ChatID, "chatID")
+	roomID, err := decodeChatID(input)
 	if err != nil {
 		return nil, err
 	}
-	roomID := id.RoomID(chatID)
 	if _, err = s.chatRoom(ctx, roomID); err != nil {
 		return nil, err
 	}
