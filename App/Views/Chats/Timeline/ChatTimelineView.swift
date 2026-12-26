@@ -103,8 +103,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
             let deliveryCaption = DeliveryIndicator.newest(outgoing: outgoingMessages, confirmed: confirmedCaption?.indicator)
             // A message the user is sending is newer than the one seen.
             let seenCaption = outgoingMessages.isEmpty ? entriesCache.newestSeenCaption : nil
-            let timelineItems = TimelineItem.items(
-                messages: timelineEntries,
+            let timelineItems = entriesCache.items(
                 outgoing: outgoingTimelineEntries,
                 deliveryCaption: deliveryCaption,
                 // An optimistic row's caption sits below it, at the end.
