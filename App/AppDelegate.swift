@@ -31,6 +31,10 @@ final class AppDelegate: NSObject, PlatformApplicationDelegate, UNUserNotificati
     func applicationDidResignActive(_ notification: Notification) {
         Self.chatStore?.setAppActive(false)
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Self.notificationService?.persistSeenMessages()
+    }
     #else
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         prepareNotificationCenter()

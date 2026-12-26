@@ -11,10 +11,14 @@ final class SeenMessages {
     private static let capacity = 2_000
     private static let batchSize = 200
     private static let storageKey = "push.seenMessages"
+    /// Scrolling marks a row seen at a time; each write re-encodes every record.
+    private static let persistDelay: Duration = .seconds(1)
     private let logger = Logger(subsystem: "com.SilverMarcs.Relay", category: "seen-messages")
     private var records: [String: SeenMessageRecord]
     private var uploadTask: Task<Void, Never>?
     private var generation = UUID()
+    private var persistTask: Task<Void, Never>?
+    private var sharesPending = false
 
     init() {
         records = UserDefaults.standard.data(forKey: Self.storageKey)
@@ -38,11 +42,7 @@ final class SeenMessages {
             )
             changed = true
         }
-        if changed {
-            prune()
-            shareSeenMessages()
-            save()
-        }
+        if changed { schedulePersist(sharing: true) }
         flush(server: server)
     }
 
@@ -64,7 +64,7 @@ final class SeenMessages {
                     try Task.checkCancellation()
                     guard self.generation == generation else { return }
                     for record in batch { records[record.message.messageID]?.isReported = true }
-                    save()
+                    schedulePersist(sharing: false)
                     failures = 0
                 } catch {
                     guard !Task.isCancelled, self.generation == generation else { return }
@@ -88,7 +88,32 @@ final class SeenMessages {
         uploadTask = nil
     }
 
+    /// Writes pending changes now. The extension reads only the shared file,
+    /// so call this before Relay stops checking pushes in memory.
+    func persistNow() {
+        guard let persistTask else { return }
+        persistTask.cancel()
+        self.persistTask = nil
+        prune()
+        if sharesPending { shareSeenMessages() }
+        sharesPending = false
+        save()
+    }
+
+    /// Stays on the main actor, so a write can never land after `removeAll()`.
+    private func schedulePersist(sharing: Bool) {
+        if sharing { sharesPending = true }
+        guard persistTask == nil else { return }
+        persistTask = Task {
+            do { try await Task.sleep(for: Self.persistDelay) } catch { return }
+            persistNow()
+        }
+    }
+
     func removeAll() {
+        persistTask?.cancel()
+        persistTask = nil
+        sharesPending = false
         cancelUpload()
         records.removeAll()
         UserDefaults.standard.removeObject(forKey: Self.storageKey)

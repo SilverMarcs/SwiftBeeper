@@ -44,7 +44,11 @@ final class NotificationService {
         #if os(iOS)
         messageSounds.setAppActive(active)
         #endif
-        guard active else { return }
+        // Pushes are checked in memory only while Relay is active.
+        guard active else {
+            seenMessages.persistNow()
+            return
+        }
         if isSignedIn { seenMessages.flush(server: pushServer) }
         Task { await refreshAuthorizationStatus() }
         let center = UNUserNotificationCenter.current()
@@ -67,8 +71,15 @@ final class NotificationService {
     /// The caller holds iOS background time while the last reports finish.
     func flushSeenMessages() async {
         guard isSignedIn else { return }
+        seenMessages.persistNow()
         seenMessages.flush(server: pushServer)
         await seenMessages.waitForUpload()
+        seenMessages.persistNow()
+    }
+
+    /// Writes recently seen messages before Relay quits.
+    func persistSeenMessages() {
+        seenMessages.persistNow()
     }
 
     func cancelSeenMessageUpload() {
