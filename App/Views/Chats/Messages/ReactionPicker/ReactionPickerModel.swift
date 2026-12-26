@@ -14,13 +14,11 @@ final class ReactionPickerModel: Identifiable {
     private var previousReaction: String?
     private let toggleFeedback: ReactionToggleFeedback?
 
-    init(message: Message, chat: Chat, toggleFeedback: ReactionToggleFeedback? = nil) {
+    init(message: Message, selfIDs: Set<String>, toggleFeedback: ReactionToggleFeedback? = nil) {
         id = message.id
         self.toggleFeedback = toggleFeedback
         chatID = message.chatID
-        if let selfID = chat.participants?.items.first(where: { $0.isSelf == true })?.id {
-            previousReaction = message.reactions?.first { $0.participantID == selfID }?.reactionKey
-        }
+        previousReaction = message.reactions?.first { selfIDs.contains($0.participantID) }?.reactionKey
     }
 
     var reactionKey: String? {
