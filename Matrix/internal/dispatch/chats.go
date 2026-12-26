@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -158,12 +157,9 @@ func (s *Dispatcher) getChat(ctx context.Context, input json.RawMessage) (any, e
 	if err != nil {
 		return nil, err
 	}
-	room, err := s.rt.Client().DB.Room.Get(ctx, id.RoomID(chatID))
+	room, err := s.chatRoom(ctx, id.RoomID(chatID))
 	if err != nil {
-		return nil, fmt.Errorf("failed to read room metadata: %w", err)
-	}
-	if room == nil {
-		return nil, errors.New("Chat not found")
+		return nil, err
 	}
 	states, err := s.loadRoomAccountDataStates(ctx, room.ID)
 	if err != nil {

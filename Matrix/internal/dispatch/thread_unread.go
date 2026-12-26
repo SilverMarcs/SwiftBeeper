@@ -121,17 +121,10 @@ func (s *Dispatcher) unreadThreads(ctx context.Context, roomID id.RoomID, roots 
 // listUnreadThreads returns the roots of the chat's unread threads, the most
 // recently active first.
 func (s *Dispatcher) listUnreadThreads(ctx context.Context, input json.RawMessage) (any, error) {
-	var req struct {
-		ChatID string `json:"chatID"`
-	}
-	if err := decodeJSON(input, &req); err != nil {
-		return nil, err
-	}
-	chatID, err := required(req.ChatID, "chatID")
+	roomID, err := decodeChatID(input)
 	if err != nil {
 		return nil, err
 	}
-	roomID := id.RoomID(chatID)
 	unread, err := s.unreadThreads(ctx, roomID, nil)
 	if err != nil {
 		return nil, err

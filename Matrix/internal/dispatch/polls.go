@@ -24,10 +24,7 @@ const pollVoterSample = 3
 // device's sent votes, which keep the SDK's unsent mark: only real send errors
 // leave a vote out. %s is the slots for the polls' IDs.
 var pollRelationsQuery = `
-	SELECT rowid, -1,
-	       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
-	       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
-	       megolm_session_id, decryption_error, send_error, reactions, last_edit_rowid, unread_type
+	SELECT rowid, -1, ` + eventColumns + `
 	FROM event
 	WHERE room_id = ? AND relation_type = 'm.reference' AND redacted_by IS NULL
 	  AND COALESCE(send_error,'') IN (` + sqlStrings([]string{"", sdkUnsentMark}) + `)
