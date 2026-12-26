@@ -40,7 +40,7 @@ struct ComposerBar: View {
 
     private var editorHeight: CGFloat {
         guard isEditing, width > 0 else { return ComposerBarLayout.rowHeight }
-        let editorWidth = ComposerBarLayout.editorWidth(in: width, isFocused: true)
+        let editorWidth = ComposerBarLayout.editorWidth(in: width)
         return ComposerEditor.fittingHeight(of: composer.text, width: editorWidth, maximumLines: ComposerTextView.maximumLines)
     }
 
@@ -111,7 +111,7 @@ struct ComposerBar: View {
                     .composerBarPart(.editor)
 
                     if dictationSettings.isEnabled {
-                        ComposerDictationButton(composer: composer, isInline: true, symbolScale: .large)
+                        ComposerDictationButton(composer: composer, symbolScale: .large)
                             .buttonStyle(.plain)
                             .opacity(showsDictation ? 1 : 0)
                             .scaleEffect(showsDictation ? 1 : 0.5)

@@ -76,12 +76,12 @@ struct MessageInputView: View {
                             // The dictation button's own margin spaces the
                             // text from it; without it, the field's edge does.
                             .padding(.trailing, dictationSettings.isEnabled ? 0 : 12)
-                            .composerMentionMenu(composer, isFocused: isMessageFieldFocused, menu: mentionMenu) { _ in
+                            .composerMentionMenu(composer, isFocused: isMessageFieldFocused, menu: mentionMenu) {
                                 // The mention's insertion already placed the caret.
                                 focusMessageField()
                             }
 
-                        ComposerDictationButton(composer: composer, isInline: true)
+                        ComposerDictationButton(composer: composer)
                             .buttonStyle(.plain)
                     }
                     .glassEffect(in: .rect(cornerRadius: Self.fieldCornerRadius))

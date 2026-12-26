@@ -35,8 +35,7 @@ extension UInt16 {
     /// ASCII punctuation, plus the general Unicode punctuation block, which
     /// covers the curly quotes and dashes chat text uses.
     var isMarkdownPunctuation: Bool {
-        (33...47).contains(self) || (58...64).contains(self) || (91...96).contains(self) || (123...126).contains(self)
-            || (0x2010...0x2027).contains(self) || (0x2030...0x205E).contains(self) || (0x3001...0x3003).contains(self)
+        isASCIIPunctuation || (0x2010...0x2027).contains(self) || (0x2030...0x205E).contains(self) || (0x3001...0x3003).contains(self)
     }
 
     var isASCIIPunctuation: Bool {

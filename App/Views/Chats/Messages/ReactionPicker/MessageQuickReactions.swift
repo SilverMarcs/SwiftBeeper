@@ -51,10 +51,10 @@ struct MessageQuickReactions: View {
         // Played by the timeline, since choosing dismisses this menu.
         reactionToggleFeedback?.play()
         Task {
-            if let old, old != newValue {
+            if let old {
                 await chatStore.removeReaction(from: message.id, in: message.chatID, reactionKey: old)
             }
-            if let newValue, newValue != old {
+            if let newValue {
                 await chatStore.addReaction(to: message.id, in: message.chatID, reactionKey: newValue)
             }
         }

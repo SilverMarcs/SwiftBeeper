@@ -12,9 +12,9 @@ final class ReactionPickerModel: Identifiable {
     private(set) var isSending = false
     private(set) var errorMessage: String?
     private var previousReaction: String?
-    private let toggleFeedback: ReactionToggleFeedback?
+    private let toggleFeedback: ReactionToggleFeedback
 
-    init(message: Message, chat: Chat, toggleFeedback: ReactionToggleFeedback? = nil) {
+    init(message: Message, chat: Chat, toggleFeedback: ReactionToggleFeedback) {
         id = message.id
         self.toggleFeedback = toggleFeedback
         chatID = message.chatID
@@ -42,7 +42,7 @@ final class ReactionPickerModel: Identifiable {
         // Stop receiving keyboard input before starting the network request.
         isChoosing = false
         // Once per pick, not per retry; picking the reaction already there changes nothing.
-        if reactionKey != previousReaction { toggleFeedback?.play() }
+        if reactionKey != previousReaction { toggleFeedback.play() }
         retry()
     }
 

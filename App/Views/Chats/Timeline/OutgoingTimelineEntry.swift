@@ -28,8 +28,8 @@ struct OutgoingTimelineEntry: Identifiable, Equatable {
     static func entries(
         for outgoingMessages: [OutgoingMessage],
         following messages: [Message],
-        joinsLastRow: Bool = false,
-        isThread: Bool = false
+        joinsLastRow: Bool,
+        isThread: Bool
     ) -> [OutgoingTimelineEntry] {
         var previousTimestamp = messages.last?.timestamp
         var followsOtherSender = messages.last.map { !$0.isSender } == true

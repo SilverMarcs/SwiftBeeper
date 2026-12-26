@@ -66,7 +66,7 @@ final class BeeperSignInModel {
         }
     }
 
-    func sendCode() async {
+    private func sendCode() async {
         await run("Sending your sign-in code…") {
             requestID = try await APIClient.beeperStartLogin(domain: domain)
             try await APIClient.beeperRequestCode(domain: domain, request: requestID, email: email)
@@ -74,7 +74,7 @@ final class BeeperSignInModel {
         }
     }
 
-    func submitCode() async {
+    private func submitCode() async {
         await run("Checking your code…") {
             let jwt = try await APIClient.beeperSubmitCode(
                 domain: domain,
@@ -91,7 +91,7 @@ final class BeeperSignInModel {
         }
     }
 
-    func submitRecoveryKey() async {
+    private func submitRecoveryKey() async {
         await run("Restoring your encryption keys…") {
             _ = try await APIClient.verifyRecoveryKey(recoveryKey)
             recoveryKey = ""

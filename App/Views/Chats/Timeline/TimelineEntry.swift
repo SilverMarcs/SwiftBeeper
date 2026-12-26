@@ -49,10 +49,10 @@ struct TimelineEntry: Identifiable, Equatable {
     static func entries(
         for messages: [Message],
         firstUnreadID: String?,
-        quotedMessages: [Message.ID: Message] = [:],
-        followingTypingSenderID: String? = nil,
-        isThread: Bool = false,
-        followingRowContinues: Bool = false
+        quotedMessages: [Message.ID: Message],
+        followingTypingSenderID: String?,
+        isThread: Bool,
+        followingRowContinues: Bool
     ) -> [TimelineEntry] {
         let messagesByID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let rows = galleryRows(in: messages, firstUnreadID: firstUnreadID)

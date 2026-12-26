@@ -26,8 +26,6 @@ struct ComposerMarkdownLine {
 
     var end: Int { NSMaxRange(range) }
     var contentRange: NSRange { NSRange(location: contentStart, length: end - contentStart) }
-    /// The quote markers, indentation and list marker before the text.
-    var prefixRange: NSRange { NSRange(location: range.location, length: contentStart - range.location) }
 
     /// Parses the line in `chars` covering `range`.
     init(chars: [UInt16], range: NSRange) {

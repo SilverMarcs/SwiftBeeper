@@ -45,8 +45,8 @@ final class TimelineEntriesCache {
         groupMemberCount: Int?,
         quotedMessages: [Message.ID: Message],
         followingTypingSenderID: String?,
-        isThread: Bool = false,
-        continuesIntoOutgoing: Bool = false
+        isThread: Bool,
+        continuesIntoOutgoing: Bool
     ) -> [TimelineEntry] {
         let storage = messages.withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress) }
         let captionInputs = CaptionInputs(

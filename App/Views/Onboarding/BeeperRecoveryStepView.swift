@@ -11,10 +11,7 @@ struct BeeperRecoveryStepView: View {
                 .keyboardType(.asciiCapable)
                 #endif
                 .autocorrectionDisabled()
-                .onSubmit {
-                    guard model.canSubmitRecoveryKey else { return }
-                    Task { await model.submitRecoveryKey() }
-                }
+                .onSubmit { Task { await model.submit() } }
         } footer: {
             Text("Paste your recovery key to decrypt encrypted chats.")
         }
