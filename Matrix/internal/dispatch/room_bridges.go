@@ -83,14 +83,16 @@ func (s *Dispatcher) repliesInThreads(ctx context.Context, roomID id.RoomID) boo
 // network's logo, and on Slack the network section is the login's workspace.
 func (s *Dispatcher) fillNetworkDetails(ctx context.Context, accounts []wire.Account) error {
 	// Grouped by network section, so WhatsApp communities or Discord servers
-	// add a row each, not one per room.
+	// add a row each, not one per room. CROSS JOIN keeps room as the outer
+	// loop: a primary key lookup per room instead of a scan of all state.
 	rows, err := s.rt.Client().DB.Query(ctx, `SELECT json_extract(e.content,'$.protocol.id'),
 		       MAX(COALESCE(json_extract(e.content,'$.protocol.avatar_url'),'')),
 		       COALESCE(json_extract(e.content,'$.network.id'),''),
 		       MAX(COALESCE(json_extract(e.content,'$.network.displayname'),'')),
 		       MAX(COALESCE(json_extract(e.content,'$.network.avatar_url'),''))
-		FROM current_state cs JOIN event e ON e.rowid=cs.event_rowid
-		WHERE cs.event_type='m.bridge'
+		FROM room r
+		CROSS JOIN current_state cs ON cs.room_id=r.room_id AND cs.event_type='m.bridge'
+		JOIN event e ON e.rowid=cs.event_rowid
 		GROUP BY 1, 3`)
 	if err != nil {
 		return err
@@ -142,9 +144,12 @@ func (s *Dispatcher) slackWorkspaceIcons(ctx context.Context) (map[id.RoomID]str
 	if cli == nil || cli.Account == nil {
 		return nil, nil
 	}
+	// As in fillNetworkDetails, CROSS JOIN looks up each room's state.
 	rows, err := cli.DB.Query(ctx, `SELECT cs.room_id, json_extract(e.content, '$.network.avatar_url')
-		FROM current_state cs JOIN event e ON e.rowid=cs.event_rowid
-		WHERE cs.event_type='m.bridge' AND json_extract(e.content, '$.protocol.id') IN ('slackgo','slack')
+		FROM room r
+		CROSS JOIN current_state cs ON cs.room_id=r.room_id AND cs.event_type='m.bridge'
+		JOIN event e ON e.rowid=cs.event_rowid
+		WHERE json_extract(e.content, '$.protocol.id') IN ('slackgo','slack')
 		  AND json_extract(e.content, '$.network.avatar_url') LIKE 'mxc://%'
 		ORDER BY e.rowid`)
 	if err != nil {
