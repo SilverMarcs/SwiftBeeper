@@ -9,7 +9,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -21,6 +23,8 @@ const (
 	// matrixAccountID identifies the Beeper Matrix account itself, as opposed
 	// to a bridged network login.
 	matrixAccountID = "hungryserv"
+	// How long a session waits for the user's profile from the server.
+	ownProfileTimeout = 3 * time.Second
 )
 
 // bridgeStateContent matches the com.beeper.bridge_state account data event.
@@ -82,20 +86,44 @@ func (s *Dispatcher) getSession(ctx context.Context) (any, error) {
 		return nil, err
 	}
 
-	cli := s.rt.Client()
-	user := newUser(string(cli.Account.UserID), "", "", "", true)
+	userID := s.rt.Client().Account.UserID
+	if profile := s.fetchOwnProfile(ctx, userID); profile != nil {
+		return wire.SessionOutput{User: *profile, Accounts: accounts}, nil
+	}
+	// Without a Matrix profile, a login's name and picture stand in. The ID
+	// stays the Matrix user's, which the app matches senders and mentions to.
+	user := newUser(string(userID), "", "", "", true)
 	for _, account := range accounts {
 		if account.User.IsSelf && account.User.FullName != "" && account.User.FullName != account.User.ID {
-			user = account.User
+			user = newUser(string(userID), account.User.FullName, account.User.ImgURL, "", true)
 			break
 		}
 	}
-	if profile, profileErr := cli.Client.GetProfile(ctx, cli.Account.UserID); profileErr == nil && profile != nil &&
-		(strings.TrimSpace(profile.DisplayName) != "" || !profile.AvatarURL.IsEmpty()) {
-		user = newUser(string(cli.Account.UserID), profile.DisplayName, profile.AvatarURL.String(), "", true)
-	}
-
 	return wire.SessionOutput{User: user, Accounts: accounts}, nil
+}
+
+// fetchOwnProfile asks the server for the user's profile, once and briefly:
+// the app waits on the session for its network filters and badges at launch
+// and on every reconnection, and the request would otherwise retry for the
+// command's whole 20 seconds on a dead network. When the server doesn't
+// answer, the profile it last gave stands in. Nil means no profile.
+func (s *Dispatcher) fetchOwnProfile(ctx context.Context, userID id.UserID) *wire.User {
+	ctx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), ownProfileTimeout)
+	defer cancel()
+	profile, err := s.rt.Client().Client.GetProfile(ctx, userID)
+	if err == nil {
+		var user *wire.User
+		if profile != nil && (strings.TrimSpace(profile.DisplayName) != "" || !profile.AvatarURL.IsEmpty()) {
+			fetched := newUser(string(userID), profile.DisplayName, profile.AvatarURL.String(), "", true)
+			user = &fetched
+		}
+		s.ownProfile.Store(user)
+		return user
+	}
+	if last := s.ownProfile.Load(); last != nil && last.ID == string(userID) {
+		return last
+	}
+	return nil
 }
 
 func (s *Dispatcher) buildAccountLookup(ctx context.Context) (*accountLookup, error) {
