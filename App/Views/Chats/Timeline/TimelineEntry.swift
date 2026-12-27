@@ -40,26 +40,30 @@ struct TimelineEntry: Identifiable, Equatable {
         return timestamp.timeIntervalSince(previous) >= timestampGap
     }
 
-    /// Groups consecutive messages from one sender. A timestamp break or the
-    /// unread divider starts a new group. Runs of photos fold into one row.
-    /// `followingRowContinues` says whether the row rendered after the last
-    /// one, an optimistic send or a typing bubble, carries on its bubbles
-    /// with nothing between them. In a thread (`isThread`), rows show their
-    /// thread labels differently, which moves what parts their bubbles.
+    /// The entries for `rows[range]`, from `galleryRows`. Groups consecutive
+    /// messages from one sender. A timestamp break or the unread divider
+    /// starts a new group. `followingRowContinues` says whether the row
+    /// rendered after the last one, an optimistic send or a typing bubble,
+    /// carries on its bubbles with nothing between them. In a thread
+    /// (`isThread`), rows show their thread labels differently, which moves
+    /// what parts their bubbles. `lookup` finds the messages rows quote.
+    ///
+    /// Rows outside the range are read only as neighbours, so a caller can
+    /// rebuild part of a timeline by passing the rows on either side of it.
+    /// With no row after the range, its last row is the timeline's last.
     static func entries(
-        for messages: [Message],
+        rows: [[Message]],
+        building range: Range<Int>,
         firstUnreadID: String?,
-        quotedMessages: [Message.ID: Message],
         followingTypingSenderID: String?,
         isThread: Bool,
-        followingRowContinues: Bool
+        followingRowContinues: Bool,
+        lookup: (Message.ID) -> Message?
     ) -> [TimelineEntry] {
-        let messagesByID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let rows = galleryRows(in: messages, firstUnreadID: firstUnreadID)
         let breaksAbove = rows.map { breaksBubbleRunAbove($0, isThread: isThread) }
         let breaksBelow = rows.map { breaksBubbleRunBelow($0, isThread: isThread) }
 
-        return rows.indices.map { index in
+        return range.map { index in
             let row = rows[index]
             let message = row[0]
             let lastMessage = row[row.count - 1]
@@ -89,8 +93,8 @@ struct TimelineEntry: Identifiable, Equatable {
                     above: !isFirstInGroup && !breaksAbove[index] && !breaksBelow[index - 1],
                     below: continuesBelow && !breaksBelow[index]
                 ),
-                linkedMessage: message.linkedMessageID.flatMap { messagesByID[$0] ?? quotedMessages[$0] },
-                threadRoot: message.broadcastThreadRootID.flatMap { messagesByID[$0] ?? quotedMessages[$0] }
+                linkedMessage: message.linkedMessageID.flatMap(lookup),
+                threadRoot: message.broadcastThreadRootID.flatMap(lookup)
             )
         }
     }
@@ -102,16 +106,30 @@ struct TimelineEntry: Identifiable, Equatable {
 
     /// Splits the timeline into rows, folding photo runs together. The unread
     /// divider sits above a row, so it always starts a new one.
-    private static func galleryRows(in messages: [Message], firstUnreadID: String?) -> [[Message]] {
+    ///
+    /// `startsRun` says which rows begin a run of messages that could fold
+    /// together. How the messages from there on split into rows doesn't
+    /// depend on any message before, so a rescan can start at such a row.
+    static func galleryRows(
+        in messages: ArraySlice<Message>,
+        firstUnreadID: String?
+    ) -> (rows: [[Message]], startsRun: [Bool]) {
         var rows: [[Message]] = []
+        var startsRun: [Bool] = []
         var run: GalleryRun?
+        func add(_ run: GalleryRun?) {
+            guard let runRows = run?.rows else { return }
+            rows += runRows
+            startsRun.append(true)
+            startsRun += repeatElement(false, count: runRows.count - 1)
+        }
         for message in messages {
             if message.id != firstUnreadID, run?.append(message) == true { continue }
-            rows += run?.rows ?? []
+            add(run)
             run = GalleryRun(startingWith: message)
         }
-        rows += run?.rows ?? []
-        return rows
+        add(run)
+        return (rows, startsRun)
     }
 
     /// The message the "New Messages" divider sits above: the first after the
