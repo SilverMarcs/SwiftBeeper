@@ -226,11 +226,11 @@ func inferAccountForRoom(roomID id.RoomID, members []wire.User, bridges []roomBr
 	if len(lookup.accounts) == 0 {
 		return ""
 	}
+	if accountID, ok := accountFromBridges(bridges, lookup); ok {
+		return accountID
+	}
 	receiver := ""
 	for _, bridge := range bridges {
-		if logins := lookup.byBridge[bridge.protocolID]; len(logins) > 0 {
-			return loginForReceiver(logins, bridge.receiver)
-		}
 		if receiver == "" {
 			receiver = bridge.receiver
 		}
@@ -257,6 +257,17 @@ func inferAccountForRoom(roomID id.RoomID, members []wire.User, bridges []roomBr
 		}
 	}
 	return lookup.accounts[0].AccountID
+}
+
+// accountFromBridges returns the login named by the first of the room's
+// m.bridge states whose bridge has a login, and false when none does.
+func accountFromBridges(bridges []roomBridge, lookup *accountLookup) (string, bool) {
+	for _, bridge := range bridges {
+		if logins := lookup.byBridge[bridge.protocolID]; len(logins) > 0 {
+			return loginForReceiver(logins, bridge.receiver), true
+		}
+	}
+	return "", false
 }
 
 // loginForReceiver picks the bridge login whose remote ID is the room's
