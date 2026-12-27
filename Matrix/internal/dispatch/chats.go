@@ -77,6 +77,12 @@ func (s *Dispatcher) loadChatList(ctx context.Context, req chatListInput, limit 
 				candidates = append(candidates, room)
 			}
 		}
+		if len(candidates) > 0 && len(req.AccountIDs) > 0 {
+			candidates, err = s.dropOtherAccountRooms(ctx, candidates, req.AccountIDs, lookup)
+			if err != nil {
+				return wire.ListChatsOutput{}, err
+			}
+		}
 		if len(candidates) > 0 {
 			reads, _ := s.loadLastReadSortKeys(ctx, roomIDs(candidates)...)
 			summaries, err := s.loadChatSummaries(ctx, candidates, chatPreviewParticipants, lookup)
@@ -112,6 +118,24 @@ func (s *Dispatcher) loadChatList(ctx context.Context, req chatListInput, limit 
 		}
 	}
 	return output, nil
+}
+
+// dropOtherAccountRooms removes rooms whose m.bridge state names a login
+// outside accountIDs, before their summaries are built. Rooms it can't decide
+// on stay, and the summary's full account inference filters them.
+func (s *Dispatcher) dropOtherAccountRooms(ctx context.Context, rooms []*database.Room, accountIDs []string, lookup *accountLookup) ([]*database.Room, error) {
+	roomArgs := make([]any, len(rooms))
+	for i, room := range rooms {
+		roomArgs[i] = room.ID
+	}
+	bridges, err := s.loadRoomBridges(ctx, roomArgs)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rooms, func(room *database.Room) bool {
+		accountID, ok := accountFromBridges(bridges[room.ID], lookup)
+		return ok && !slices.Contains(accountIDs, accountID)
+	}), nil
 }
 
 func roomMatchesInbox(room *database.Room, state roomAccountDataState, inbox string) bool {
