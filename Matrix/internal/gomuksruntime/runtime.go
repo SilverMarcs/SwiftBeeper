@@ -48,10 +48,14 @@ func (r *Runtime) Start(ctx context.Context) error {
 		return err
 	}
 	log := zerolog.Nop()
+	// Keep every connection once opened. A connection closed after a burst of
+	// parallel commands, such as a chat opening while avatars load, costs a
+	// reopen, a schema parse and a cold page cache on the next burst. Idle
+	// connections hold no locks, and Stop closes them all.
 	rawDB, err := dbutil.NewFromConfig("gomuks", dbutil.Config{PoolConfig: dbutil.PoolConfig{
 		Type:         "sqlite3-fk-wal",
 		URI:          fmt.Sprintf("file:%s/gomuks.db?_txlock=immediate", r.dataDir),
-		MaxOpenConns: 5, MaxIdleConns: 1,
+		MaxOpenConns: 5, MaxIdleConns: 5,
 	}}, dbutil.ZeroLogger(log))
 	if err != nil {
 		return fmt.Errorf("failed to open database: %w", err)
