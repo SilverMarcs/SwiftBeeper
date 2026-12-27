@@ -395,7 +395,7 @@
  	}
 --- a/pkg/hicli/database/prepared.go
 +++ b/pkg/hicli/database/prepared.go
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,51 @@
 +package database
 +
 +import (
@@ -403,6 +403,7 @@
 +	"database/sql"
 +	"regexp"
 +	"sync"
++	"weak"
 +
 +	"go.mau.fi/util/dbutil"
 +)
@@ -416,8 +417,11 @@
 +type preparedQuery struct {
 +	query string
 +	lock  sync.Mutex
-+	tx    *sql.Tx
-+	stmt  *sql.Stmt
++	// Weak, so a finished transaction, and the sync payload its context
++	// holds, is not kept alive until the next one. The live transaction
++	// holds its statements.
++	tx   weak.Pointer[sql.Tx]
++	stmt weak.Pointer[sql.Stmt]
 +}
 +
 +var positionalParam = regexp.MustCompile(`\$(\d+)`)
@@ -429,16 +433,17 @@
 +		return db.QueryRow(ctx, pq.query, args...)
 +	}
 +	pq.lock.Lock()
-+	if pq.tx != txn.UnderlyingTx {
++	stmt := pq.stmt.Value()
++	if stmt == nil || pq.tx.Value() != txn.UnderlyingTx {
 +		// The same placeholder rewrite dbutil applies to SQLite queries.
-+		stmt, err := txn.UnderlyingTx.PrepareContext(ctx, positionalParam.ReplaceAllString(pq.query, "?$1"))
++		var err error
++		stmt, err = txn.UnderlyingTx.PrepareContext(ctx, positionalParam.ReplaceAllString(pq.query, "?$1"))
 +		if err != nil {
 +			pq.lock.Unlock()
 +			return db.QueryRow(ctx, pq.query, args...)
 +		}
-+		pq.tx, pq.stmt = txn.UnderlyingTx, stmt
++		pq.tx, pq.stmt = weak.Make(txn.UnderlyingTx), weak.Make(stmt)
 +	}
-+	stmt := pq.stmt
 +	pq.lock.Unlock()
 +	return stmt.QueryRowContext(ctx, args...)
 +}

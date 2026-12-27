@@ -2,11 +2,14 @@ package gomuksruntime
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/gomuks/pkg/hicli/database"
@@ -145,5 +148,40 @@ func TestEventUpsertAcrossTransactions(t *testing.T) {
 	var count int
 	if err = db.QueryRow(ctx, `SELECT COUNT(*) FROM event`).Scan(&count); err != nil || count != 7 {
 		t.Fatalf("got %d events (%v), want 7", count, err)
+	}
+}
+
+type upsertPayloadKey struct{}
+
+// The statement is kept between calls, but must not keep a finished
+// transaction alive: its context holds the whole sync payload.
+func TestEventUpsertRetainsNoTransaction(t *testing.T) {
+	db := openUpsertTestDB(t, t.TempDir())
+	defer db.Close()
+	rollback := errors.New("rollback")
+	for _, txnErr := range []error{nil, rollback} {
+		var payload weak.Pointer[[]byte]
+		var underlying weak.Pointer[sql.Tx]
+		func() {
+			data := make([]byte, 1<<20)
+			payload = weak.Make(&data)
+			ctx := context.WithValue(context.Background(), upsertPayloadKey{}, &data)
+			err := db.DoTxn(ctx, nil, func(ctx context.Context) error {
+				underlying = weak.Make(db.Execable(ctx).(*dbutil.LoggingTxn).UnderlyingTx)
+				if _, err := db.Event.Upsert(ctx, upsertTestEvent(fmt.Sprintf("$retained-%v", txnErr))); err != nil {
+					return err
+				}
+				return txnErr
+			})
+			if !errors.Is(err, txnErr) {
+				t.Fatal(err)
+			}
+		}()
+		for i := 0; i < 5 && (payload.Value() != nil || underlying.Value() != nil); i++ {
+			runtime.GC()
+		}
+		if payload.Value() != nil || underlying.Value() != nil {
+			t.Fatalf("transaction ending with %v is still retained", txnErr)
+		}
 	}
 }
