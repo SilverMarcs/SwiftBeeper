@@ -60,6 +60,9 @@ struct AudioAttachmentView: View {
                 value: Binding(get: { currentTime }, set: { seekTime = $0 }),
                 in: 0...max(duration, 1)
             ) { editing in
+                // Start from where playback is, so a press and release that
+                // doesn't move the thumb leaves it there.
+                if editing { seekTime = currentTime }
                 isSeeking = editing
                 if !editing, isCurrent {
                     playerService.seek(to: seekTime)

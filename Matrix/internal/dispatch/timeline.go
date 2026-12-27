@@ -62,11 +62,9 @@ func (s *Dispatcher) listMessages(ctx context.Context, input json.RawMessage) (a
 		}
 	}
 
-	room, err := s.rt.Client().DB.Room.Get(ctx, roomID)
+	room, err := s.chatRoom(ctx, roomID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get room: %w", err)
-	} else if room == nil {
-		return nil, errors.New("Chat not found")
+		return nil, err
 	}
 
 	reads, _ := s.loadLastReadSortKeys(ctx, roomID)
@@ -147,20 +145,14 @@ func (s *Dispatcher) listMessages(ctx context.Context, input json.RawMessage) (a
 // until one holds a message, or the room's start, so a press never yields only
 // state events.
 func (s *Dispatcher) loadServerHistory(ctx context.Context, input json.RawMessage) (any, error) {
-	var req struct {
-		ChatID string `json:"chatID"`
-	}
-	if err := decodeJSON(input, &req); err != nil {
-		return nil, err
-	}
-	chatID, err := required(req.ChatID, "chatID")
+	roomID, err := decodeChatID(input)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	for {
-		resp, err := s.rt.Client().PaginateServer(ctx, id.RoomID(chatID), messagePageSize, false)
+		resp, err := s.rt.Client().PaginateServer(ctx, roomID, messagePageSize, false)
 		if err != nil {
 			return nil, err
 		}

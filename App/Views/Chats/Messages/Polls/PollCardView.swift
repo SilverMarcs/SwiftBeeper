@@ -5,7 +5,7 @@ import SwiftUI
 struct PollCardView<Question: View>: View {
     let poll: Poll
     /// How the chat draws a voter, such as with the user's own photo.
-    var displayedVoter: (ChatParticipant) -> ChatParticipant = { $0 }
+    let displayedVoter: (ChatParticipant) -> ChatParticipant
     /// Called with the answer tapped, until the poll ends.
     let onSelect: (PollAnswer) -> Void
     /// The question, drawn by the caller like any message body.

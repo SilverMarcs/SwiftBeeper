@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ReactionPickerPresenter: ViewModifier {
+    @Environment(ChatStore.self) private var chatStore
     @State private var picker: ReactionPickerModel?
     @State private var toggleFeedback = ReactionToggleFeedback()
 
@@ -14,7 +15,7 @@ struct ReactionPickerPresenter: ViewModifier {
             .environment(\.showReactionPicker, ShowReactionPickerAction { message, chat in
                 guard picker?.isSending != true else { return }
                 picker?.cancel()
-                picker = ReactionPickerModel(message: message, chat: chat, toggleFeedback: toggleFeedback)
+                picker = ReactionPickerModel(message: message, selfIDs: chatStore.selfIDs(in: chat), toggleFeedback: toggleFeedback)
             })
             .onChange(of: picker?.isFinished) { _, isFinished in
                 if isFinished == true { picker = nil }

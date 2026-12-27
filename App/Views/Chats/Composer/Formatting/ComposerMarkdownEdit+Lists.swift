@@ -105,7 +105,7 @@ extension ComposerMarkdownEdit {
             let above = ComposerMarkdownLine.line(in: chars, containing: location)
             if above.marker == nil, above.isBlank(in: chars) { return nil }
             if above.marker != nil, matches(above) { return above }
-            if above.marker != nil, above.indent < line.indent, !matches(above) { return nil }
+            if above.marker != nil, above.indent < line.indent { return nil }
             location = above.range.location - 1
         }
         return nil

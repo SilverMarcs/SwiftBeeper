@@ -163,7 +163,9 @@ func (s *Dispatcher) loadThreadHistory(ctx context.Context, input json.RawMessag
 		return nil, err
 	}
 	if isHungryservRoom(roomID) {
-		return wire.Success, s.loadThreadHistoryFromTimeline(ctx, roomID, root)
+		// No /relations here. The local timeline is contiguous back to its oldest
+		// row, so once it reaches the root every later reply is local.
+		return wire.Success, s.pageTimelineUntil(ctx, roomID, root.ID, threadHistoryPages)
 	}
 	since := ""
 	for range threadHistoryPages {
@@ -184,13 +186,6 @@ func (s *Dispatcher) loadThreadHistory(ctx context.Context, input json.RawMessag
 // v3 route COM.BEEPER.NOT_IMPLEMENTED.
 func isHungryservRoom(roomID id.RoomID) bool {
 	return strings.HasSuffix(string(roomID), ":"+hungryservServerName)
-}
-
-// loadThreadHistoryFromTimeline is the thread fetch for rooms without
-// /relations. The local timeline is contiguous back to its oldest row, so once
-// it reaches the root every later reply is local.
-func (s *Dispatcher) loadThreadHistoryFromTimeline(ctx context.Context, roomID id.RoomID, root *database.Event) error {
-	return s.pageTimelineUntil(ctx, roomID, root.ID, threadHistoryPages)
 }
 
 // pageTimelineUntil pages the room back from the server until its local
@@ -320,6 +315,9 @@ func (s *Dispatcher) loadThreadSummaries(ctx context.Context, roomID id.RoomID, 
 			}
 		}
 		rows.Close()
+		if rows.Err() != nil {
+			return nil
+		}
 	}
 	// The server's bundled aggregation, as of when the root was received.
 	for _, evt := range events {

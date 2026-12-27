@@ -6,8 +6,8 @@ struct MessageBlocksView: View {
     let blocks: [MessageBlock]
 
     var body: some View {
-        if blocks.count == 1, let block = blocks.first {
-            MessageBlockView(block: block)
+        if blocks.count == 1 {
+            MessageBlockView(block: blocks[0])
         } else {
             VStack(alignment: .leading) {
                 ForEach(blocks.enumerated(), id: \.offset) { _, block in

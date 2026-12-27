@@ -17,10 +17,7 @@ const getMessagesLimit = 100
 // eventByIDSelect reads events without the timeline join, so a message the
 // local timeline doesn't hold (such as a fetched thread reply) still resolves.
 const eventByIDSelect = `
-	SELECT rowid, 0,
-	       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
-	       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
-	       megolm_session_id, decryption_error, send_error, reactions, last_edit_rowid, unread_type
+	SELECT rowid, 0, ` + eventColumns + `
 	FROM event
 	WHERE room_id = ? AND event_id IN (%s)
 `

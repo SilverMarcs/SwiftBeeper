@@ -12,10 +12,7 @@ struct BeeperCodeStepView: View {
                 .keyboardType(.numberPad)
                 #endif
                 .disabled(model.step != .code)
-                .onSubmit {
-                    guard model.canSubmitCode else { return }
-                    Task { await model.submitCode() }
-                }
+                .onSubmit { Task { await model.submit() } }
         } footer: {
             if model.step == .code {
                 Text("Enter the six-digit code sent to your email.")

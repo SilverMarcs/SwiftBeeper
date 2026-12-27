@@ -30,4 +30,7 @@ require (
 	mvdan.cc/xurls/v2 v2.6.0 // indirect
 )
 
+// SDKSource is generated and gitignored. Run Go tooling through
+// BuildTools/go.sh (e.g. `BuildTools/go.sh test ./...`), which prepares it and
+// adds the required build tags goolm,sqlite_fts5.
 replace go.mau.fi/gomuks => ./SDKSource/gomuks

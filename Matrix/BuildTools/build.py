@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Build the Matrix core archive that RelayCore.framework links for an Apple target."""
+"""Build the Matrix core archive that RelayCore.framework links for an Apple target.
+
+`build.py sdk` only prepares the gitignored SDKSource that go.mod's replace points
+at, for running Go tooling directly (BuildTools/go.sh does this for you)."""
 import fcntl
 import hashlib
 import os
@@ -12,14 +15,15 @@ import tempfile
 tools = Path(__file__).resolve().parent
 matrix = tools.parent
 platform = sys.argv[1] if len(sys.argv) > 1 else "macos"
+prepare_only = platform == "sdk"
 targets = {
     "macos": ("macosx", "arm64-apple-macos26.2", "darwin"),
     "ios": ("iphoneos", "arm64-apple-ios26.2", "ios"),
     "simulator": ("iphonesimulator", "arm64-apple-ios26.2-simulator", "ios"),
 }
-if platform not in targets:
-    raise SystemExit("Expected macos, ios or simulator")
-sdk, target, go_os = targets[platform]
+if platform not in targets and not prepare_only:
+    raise SystemExit("Expected macos, ios, simulator or sdk")
+sdk, target, go_os = targets.get(platform, targets["macos"])
 architectures = os.environ.get("ARCHS", "arm64").split()
 go_architectures = {"arm64": "arm64", "x86_64": "amd64"}
 if not architectures or any(architecture not in go_architectures for architecture in architectures):
@@ -63,6 +67,8 @@ with (build / "core.lock").open("w") as lock:
             stamp.write_text(signature)
         finally:
             shutil.rmtree(temporary)
+    if prepare_only:
+        sys.exit(0)
     destination = build / platform
     library = "RelayCore"
     headers = destination / "Headers"

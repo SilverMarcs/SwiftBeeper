@@ -34,13 +34,6 @@ type ffiRuntime struct {
 	nextRealtimeID atomic.Uint64
 }
 
-func goString(value *C.char) string {
-	if value == nil {
-		return ""
-	}
-	return C.GoString(value)
-}
-
 // marshalResult returns value as a C JSON string the caller frees with
 // RelayCoreFreeCString.
 func marshalResult(value any) *C.char {
@@ -64,7 +57,7 @@ func runtimeFromHandle(handle C.RelayCoreHandle) *ffiRuntime {
 //export RelayCoreCreate
 func RelayCoreCreate(cfgJSON *C.char) C.RelayCoreHandle {
 	var cfg app.Config
-	if raw := goString(cfgJSON); raw != "" {
+	if raw := C.GoString(cfgJSON); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 			return 0
 		}
@@ -94,20 +87,13 @@ func RelayCoreStop(handle C.RelayCoreHandle) {
 	runtimeFromHandle(handle).runtime.Stop()
 }
 
-//export RelayCoreDestroy
-func RelayCoreDestroy(handle C.RelayCoreHandle) {
-	h := cgo.Handle(handle)
-	h.Value().(*ffiRuntime).runtime.Stop()
-	h.Delete()
-}
-
 // RelayCoreCommand runs one JSON command and returns its JSON result, or an
 // object with an "error" message.
 //
 //export RelayCoreCommand
 func RelayCoreCommand(handle C.RelayCoreHandle, input *C.char) *C.char {
 	var command app.Command
-	raw := json.RawMessage(goString(input))
+	raw := json.RawMessage(C.GoString(input))
 	if json.Unmarshal(raw, &command) != nil {
 		return errorResult("Invalid local command")
 	}
@@ -149,7 +135,7 @@ func RelayCoreRealtimeConnect(handle C.RelayCoreHandle, callback C.RelayCoreReal
 //export RelayCoreRealtimeSubscribe
 func RelayCoreRealtimeSubscribe(handle C.RelayCoreHandle, realtimeHandle C.RelayCoreRealtimeHandle, payloadJSON *C.char) *C.char {
 	var roomIDs []string
-	if err := json.Unmarshal([]byte(goString(payloadJSON)), &roomIDs); err != nil {
+	if err := json.Unmarshal([]byte(C.GoString(payloadJSON)), &roomIDs); err != nil {
 		return errorResult("invalid room subscriptions")
 	}
 	if err := runtimeFromHandle(handle).runtime.SubscribeRealtime(uint64(realtimeHandle), roomIDs); err != nil {
@@ -165,9 +151,7 @@ func RelayCoreRealtimeClose(handle C.RelayCoreHandle, realtimeHandle C.RelayCore
 
 //export RelayCoreFreeCString
 func RelayCoreFreeCString(value *C.char) {
-	if value != nil {
-		C.free(unsafe.Pointer(value))
-	}
+	C.free(unsafe.Pointer(value))
 }
 
 func main() {}

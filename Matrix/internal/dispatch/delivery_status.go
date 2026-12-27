@@ -22,10 +22,7 @@ import (
 // WhatsApp and Messenger), or a failure. A retried send reports again, so the
 // newest report wins, except that a delivery, once confirmed, stays.
 const messageStatusEventsQuery = `
-	SELECT rowid, -1,
-	       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
-	       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
-	       megolm_session_id, decryption_error, send_error, reactions, last_edit_rowid, unread_type
+	SELECT rowid, -1, ` + eventColumns + `
 	FROM event
 	WHERE room_id = ? AND relation_type = 'm.reference' AND relates_to IN (%s)
 	  AND (type = ? OR decrypted_type = ?)`

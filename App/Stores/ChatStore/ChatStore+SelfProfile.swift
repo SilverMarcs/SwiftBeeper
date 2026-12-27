@@ -1,6 +1,16 @@
 import Foundation
 
 extension ChatStore {
+    /// The IDs the user's own reactions and messages can carry in `chat`.
+    /// A chat may list only a sample of its members, which can leave out the
+    /// user, so this also includes their own profile's ID.
+    func selfIDs(in chat: Chat) -> Set<String> {
+        var ids = Set<String>()
+        if let id = chat.participants?.items.first(where: { $0.isSelf == true })?.id { ids.insert(id) }
+        if let id = currentUserProfile?.id { ids.insert(id) }
+        return ids
+    }
+
     /// A participant as a chat shows them. The user's own member event in a
     /// bridged room carries their Matrix profile, which often has no image,
     /// so their avatar there is the one the network shows, such as their

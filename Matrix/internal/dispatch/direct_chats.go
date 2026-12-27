@@ -64,21 +64,7 @@ func (s *Dispatcher) findDirectChat(ctx context.Context, input json.RawMessage) 
 			AND json_extract(e.content,'$.is_direct')=1
 			AND COALESCE(NULLIF(cs.membership,''),json_extract(e.content,'$.membership')) IN ('join','invite')
 		))) ORDER BY sorting_timestamp DESC,room_id ASC`
-	rows, err := cli.DB.Query(ctx, query, sourceChatID, participantID, cli.Account.UserID, participantID)
-	if err != nil {
-		return nil, err
-	}
-	var rooms []*database.Room
-	for rows.Next() {
-		room := &database.Room{}
-		if _, err = room.Scan(rows); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		rooms = append(rooms, room)
-	}
-	err = rows.Err()
-	rows.Close()
+	rooms, err := queryRooms(cli.DB.Query(ctx, query, sourceChatID, participantID, cli.Account.UserID, participantID))
 	if err != nil {
 		return nil, err
 	}

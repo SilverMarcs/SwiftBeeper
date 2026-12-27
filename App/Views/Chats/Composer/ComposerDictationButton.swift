@@ -2,21 +2,12 @@ import SwiftUI
 
 struct ComposerDictationButton: View {
     let composer: Composer
-    var isInline = false
     /// The waveform's scale, which the iOS composer bar enlarges to match the
     /// toolbar buttons it replaced.
     var symbolScale: Image.Scale = .small
     @ScaledMetric(relativeTo: .body) private var symbolSize = 20
     @Environment(DictationSettings.self) private var settings
     @Environment(InputManager.self) private var input
-
-    private var idleColor: Color {
-        #if os(iOS)
-        .secondary
-        #else
-        isInline ? .secondary : .primary
-        #endif
-    }
 
     /// Dictation is shared; only the composer it writes into shows it.
     private var isRecording: Bool {
@@ -55,17 +46,17 @@ struct ComposerDictationButton: View {
                             }
                         }
                     }
-                    .frame(width: symbolSize, height: isInline ? nil : symbolSize)
-                .foregroundStyle(isRecording ? Color.accentColor : idleColor)
+                    .frame(width: symbolSize)
+                .foregroundStyle(isRecording ? Color.accentColor : .secondary)
                 #if os(macOS)
-                .frame(width: isInline ? 36 : nil)
+                .frame(width: 36)
                 #else
-                .frame(width: isInline ? 44 : nil)
+                .frame(width: 44)
                 #endif
-                .padding(.vertical, isInline ? 8 : 0)
+                .padding(.vertical, 8)
                 .contentShape(.rect)
             }
-            .tint(isRecording ? Color.accentColor : idleColor)
+            .tint(isRecording ? Color.accentColor : .secondary)
             // One dictation at a time, in the composer that started it.
             .disabled(isBusy || input.isSubmittingDictation
                 || (input.dictation.isActive && input.dictationTarget != composer.target))

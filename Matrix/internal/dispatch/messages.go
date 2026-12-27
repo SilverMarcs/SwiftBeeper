@@ -60,11 +60,9 @@ func (s *Dispatcher) sendMessage(ctx context.Context, input json.RawMessage, isS
 
 	cli := s.rt.Client()
 	roomID := id.RoomID(chatID)
-	room, err := cli.DB.Room.Get(ctx, roomID)
+	room, err := s.chatRoom(ctx, roomID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get room: %w", err)
-	} else if room == nil {
-		return nil, errors.New("Chat not found")
+		return nil, err
 	}
 
 	var base *event.MessageEventContent

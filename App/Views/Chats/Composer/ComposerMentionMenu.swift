@@ -10,7 +10,7 @@ struct ComposerMentionMenu: ViewModifier {
     let composer: Composer
     let isFocused: Bool
     let menu: MentionMenuController
-    let restoreCursor: (Int) -> Void
+    let restoreCursor: () -> Void
 
     func body(content: Content) -> some View {
         let query = input.mentionQuery(in: composer)
@@ -42,9 +42,9 @@ struct ComposerMentionMenu: ViewModifier {
     }
 
     private func insertMention(_ participant: ChatParticipant) {
-        guard let offset = input.insertMention(participant, in: composer) else { return }
+        guard input.insertMention(participant, in: composer) != nil else { return }
         menu.close()
-        restoreCursor(offset)
+        restoreCursor()
     }
 }
 
@@ -53,7 +53,7 @@ extension View {
         _ composer: Composer,
         isFocused: Bool,
         menu: MentionMenuController,
-        restoreCursor: @escaping (Int) -> Void
+        restoreCursor: @escaping () -> Void
     ) -> some View {
         modifier(ComposerMentionMenu(composer: composer, isFocused: isFocused, menu: menu, restoreCursor: restoreCursor))
     }

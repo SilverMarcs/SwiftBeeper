@@ -141,7 +141,7 @@ func (h *eventHub) run() {
 		case *jsoncmd.EventsDecrypted:
 			cli := h.dispatcher.rt.Client()
 			if evt == nil || cli == nil {
-				continue
+				break
 			}
 			room, err := cli.DB.Room.Get(context.Background(), evt.RoomID)
 			if err == nil && room != nil {

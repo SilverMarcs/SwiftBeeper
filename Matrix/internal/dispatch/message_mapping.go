@@ -251,13 +251,17 @@ func (s *Dispatcher) loadReactionMap(ctx context.Context, roomID id.RoomID, even
 	return output, nil
 }
 
+// eventColumns follows "rowid, <timeline rowid>," in a query that scans into
+// database.Event, in the column order of the SDK's getEventBaseQuery
+// (hicli/database/event.go).
+const eventColumns = `room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
+	unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
+	megolm_session_id, decryption_error, send_error, reactions, last_edit_rowid, unread_type`
+
 // reactionEventsQuery is the SDK's reaction lookup, with the SDK's event
 // columns so rows scan into database.Event.
 const reactionEventsQuery = `
-	SELECT rowid, -1,
-	       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
-	       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
-	       megolm_session_id, decryption_error, send_error, reactions, last_edit_rowid, unread_type
+	SELECT rowid, -1, ` + eventColumns + `
 	FROM event
 	WHERE room_id = ? AND type = 'm.reaction' AND relation_type = 'm.annotation'
 	  AND redacted_by IS NULL AND relates_to IN (%s)`

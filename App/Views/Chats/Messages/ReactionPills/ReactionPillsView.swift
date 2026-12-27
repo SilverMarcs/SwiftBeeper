@@ -16,7 +16,7 @@ struct ReactionPillsView: View {
     let topOverlap: CGFloat
 
     var body: some View {
-        let pills = ReactionPill.pills(for: messages, selfIDs: selfIDs)
+        let pills = ReactionPill.pills(for: messages, selfIDs: chatStore.selfIDs(in: chat))
         let transition = pillTransition
         Group {
             if !pills.isEmpty {
@@ -57,13 +57,5 @@ struct ReactionPillsView: View {
     /// count, and moves the pills beside one that comes or goes.
     private var pillAnimation: Animation {
         reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.35)
-    }
-
-    /// The user's IDs in this chat: their participant entry and their account.
-    private var selfIDs: Set<String> {
-        var ids = Set<String>()
-        if let id = chat.participants?.items.first(where: { $0.isSelf == true })?.id { ids.insert(id) }
-        if let id = chatStore.currentUserProfile?.id { ids.insert(id) }
-        return ids
     }
 }

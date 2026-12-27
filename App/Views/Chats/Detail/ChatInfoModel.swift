@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// What chat info shows below its header: shared media counts and the newest
-/// photos, and the groups shared with a DM's other person.
+/// What chat info shows below its header: shared media counts, and the groups
+/// shared with a DM's other person.
 @MainActor
 @Observable
 final class ChatInfoModel {

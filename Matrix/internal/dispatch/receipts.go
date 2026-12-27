@@ -16,18 +16,10 @@ import (
 // markChatRead sends a read receipt for the latest event in the room and
 // marks its threads as read.
 func (s *Dispatcher) markChatRead(ctx context.Context, input json.RawMessage) (any, error) {
-	var req struct {
-		ChatID string `json:"chatID,omitempty"`
-	}
-	if err := decodeJSON(input, &req); err != nil {
-		return nil, err
-	}
-	chatID, err := required(req.ChatID, "chatID")
+	roomID, err := decodeChatID(input)
 	if err != nil {
 		return nil, err
 	}
-
-	roomID := id.RoomID(chatID)
 	// Before the receipt, so a failure leaves the chat unread as the app shows it.
 	if err = s.markAllThreadsSeen(ctx, roomID); err != nil {
 		return nil, fmt.Errorf("failed to mark threads as read: %w", err)
@@ -54,17 +46,11 @@ func (s *Dispatcher) markChatRead(ctx context.Context, input json.RawMessage) (a
 }
 
 func (s *Dispatcher) markChatUnread(ctx context.Context, input json.RawMessage) (any, error) {
-	var req struct {
-		ChatID string `json:"chatID"`
-	}
-	if err := decodeJSON(input, &req); err != nil {
-		return nil, err
-	}
-	chatID, err := required(req.ChatID, "chatID")
+	roomID, err := decodeChatID(input)
 	if err != nil {
 		return nil, err
 	}
-	if err = s.setChatMarkedUnread(ctx, id.RoomID(chatID), true); err != nil {
+	if err = s.setChatMarkedUnread(ctx, roomID, true); err != nil {
 		return nil, err
 	}
 	return s.getChat(ctx, input)

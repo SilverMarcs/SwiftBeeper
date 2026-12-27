@@ -123,7 +123,6 @@ func TestPreviewCache(t *testing.T) {
 		if n := calls.Load(); n != want {
 			t.Fatalf("%s: got %d requests, want %d", eventID, n, want)
 		}
-		t.Logf("%s: %d requests", eventID, want)
 	}
 	check("$one", 8)
 	// Another sender should reuse the list and exclude themselves.

@@ -7,7 +7,7 @@ struct ChatMediaGrid: View {
     let messages: [Message]
     let columns: [GridItem]
     /// Runs as the last tile appears, to load the next page.
-    var onReachEnd: (() -> Void)? = nil
+    let onReachEnd: () -> Void
 
     @State private var preparingVideoID: Message.ID?
     @State private var videoURL: URL?
@@ -26,7 +26,7 @@ struct ChatMediaGrid: View {
                             Task { await play(attachment, of: message) }
                         }
                         .onAppear {
-                            if message.id == messages.last?.id { onReachEnd?() }
+                            if message.id == messages.last?.id { onReachEnd() }
                         }
                     }
                 }

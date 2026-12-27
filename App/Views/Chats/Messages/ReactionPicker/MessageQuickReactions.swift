@@ -28,8 +28,8 @@ struct MessageQuickReactions: View {
     }
 
     private var ownReactionKey: String? {
-        guard let selfID = chat.participants?.items.first(where: { $0.isSelf == true })?.id else { return nil }
-        return message.reactions?.first { $0.participantID == selfID }?.reactionKey
+        let selfIDs = chatStore.selfIDs(in: chat)
+        return message.reactions?.first { selfIDs.contains($0.participantID) }?.reactionKey
     }
 
     private var quickReactions: [String] {
@@ -51,10 +51,10 @@ struct MessageQuickReactions: View {
         // Played by the timeline, since choosing dismisses this menu.
         reactionToggleFeedback?.play()
         Task {
-            if let old, old != newValue {
+            if let old {
                 await chatStore.removeReaction(from: message.id, in: message.chatID, reactionKey: old)
             }
-            if let newValue, newValue != old {
+            if let newValue {
                 await chatStore.addReaction(to: message.id, in: message.chatID, reactionKey: newValue)
             }
         }

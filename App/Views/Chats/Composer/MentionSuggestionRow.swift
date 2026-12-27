@@ -32,9 +32,5 @@ struct MentionSuggestionRow: View {
         .accessibilityLabel("Mention \(participant.displayName)")
     }
 
-    #if os(macOS)
-    private static let avatarDimension: CGFloat = 24
-    #else
     private static let avatarDimension: CGFloat = 32
-    #endif
 }

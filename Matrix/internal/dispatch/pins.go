@@ -81,26 +81,12 @@ func (s *Dispatcher) pinChat(ctx context.Context, input json.RawMessage) (any, e
 // Load every pin independently of the chronological list's page window.
 func (s *Dispatcher) loadPinnedChats(ctx context.Context, req chatListInput, lookup *accountLookup) ([]wire.Chat, error) {
 	cli := s.rt.Client()
-	rows, err := cli.DB.Query(ctx, roomSelectBaseQuery+`
+	rooms, err := queryRooms(cli.DB.Query(ctx, roomSelectBaseQuery+`
 		WHERE room_type<>'m.space' AND room_id IN (
 			SELECT room_id FROM room_account_data
 			WHERE user_id=? AND type='m.tag'
 			AND json_type(content, '$.tags."m.favourite"')='object'
-		)`, cli.Account.UserID)
-	if err != nil {
-		return nil, err
-	}
-	var rooms []*database.Room
-	for rows.Next() {
-		room := &database.Room{}
-		if _, err = room.Scan(rows); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		rooms = append(rooms, room)
-	}
-	err = rows.Err()
-	rows.Close()
+		)`, cli.Account.UserID))
 	if err != nil || len(rooms) == 0 {
 		return nil, err
 	}
