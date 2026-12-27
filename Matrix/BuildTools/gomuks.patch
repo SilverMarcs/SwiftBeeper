@@ -363,3 +363,57 @@
  		other.MarkedUnread = r.MarkedUnread
  		hasChanges = true
  	}
+--- a/pkg/hicli/hicli.go
++++ b/pkg/hicli/hicli.go
+@@ -36,6 +36,8 @@
+ type HiClient struct {
+ 	syncFilterID    string
+ 	syncFilterScope string
++	// The client timeout before slow sync downloads raised it.
++	syncTimeoutBase time.Duration
+ 	DB              *database.Database
+ 	CryptoDB        *dbutil.Database
+ 	Account         *database.Account
+--- a/pkg/hicli/syncwrap.go
++++ b/pkg/hicli/syncwrap.go
+@@ -8,6 +8,7 @@
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"fmt"
+ 	"time"
+ 
+@@ -60,15 +61,32 @@
+ 			break
+ 		}
+ 	}
++	if c.syncTimeoutBase != 0 {
++		// Before postProcessSyncResponse, which lowers it after the first sync.
++		c.Client.Client.Timeout, c.syncTimeoutBase = c.syncTimeoutBase, 0
++	}
+ 	c.postProcessSyncResponse(ctx, resp, since)
+ 	c.syncErrors = 0
+ 	c.markSyncOK()
+ 	return nil
+ }
+ 
++// maxSyncTimeout caps how far slow sync downloads raise the client timeout.
++const maxSyncTimeout = 30 * time.Minute
++
+ func (h *hiSyncer) OnFailedSync(_ *mautrix.RespSync, err error) (time.Duration, error) {
+ 	c := (*HiClient)(h)
+ 	c.syncErrors++
++	// The client timeout also covers downloading the body, and every retry
++	// downloads the whole response again, so a catch-up that takes longer to
++	// download than the timeout would fail forever. Give each retry after a
++	// timeout twice as long, until a sync succeeds.
++	if errors.Is(err, context.DeadlineExceeded) && c.Client.Client.Timeout > 0 && c.Client.Client.Timeout < maxSyncTimeout {
++		if c.syncTimeoutBase == 0 {
++			c.syncTimeoutBase = c.Client.Client.Timeout
++		}
++		c.Client.Client.Timeout = min(2*c.Client.Client.Timeout, maxSyncTimeout)
++	}
+ 	delay := 1 * time.Second
+ 	if c.syncErrors > 5 {
+ 		delay = min(time.Duration(c.syncErrors)*time.Second, 30*time.Second)
