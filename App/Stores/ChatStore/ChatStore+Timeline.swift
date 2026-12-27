@@ -6,8 +6,7 @@ extension ChatStore {
     /// The open timeline without server echoes that an outgoing row still shows.
     var timelineMessages: [Message] {
         let shownByOutgoingRows = Set(timelineOutgoingMessages.flatMap(\.confirmedMessageIDs))
-        guard !shownByOutgoingRows.isEmpty else { return messages }
-        return messages.filter { !shownByOutgoingRows.contains($0.id) }
+        return timelineMessagesFilter.messages(messages, hiding: shownByOutgoingRows)
     }
 
     /// Whether to offer server history: local pages are exhausted and the

@@ -187,6 +187,7 @@ final class ChatStore {
     @ObservationIgnored var timelineGeneration = UUID()
     @ObservationIgnored var olderMessagesCursor: String?
     @ObservationIgnored var loadMessagesTask: Task<Void, Never>?
+    @ObservationIgnored var timelineMessagesFilter = TimelineMessagesFilter()
 
     // MARK: Outbox
 
