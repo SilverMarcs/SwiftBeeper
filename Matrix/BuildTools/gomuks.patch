@@ -350,3 +350,16 @@
 +			if !isQuietThreadReply(dbEvt, h.Account.UserID) {
 +				updatedRoom.BumpSortingTimestamp(dbEvt)
 +			}
+--- a/pkg/hicli/database/room.go
++++ b/pkg/hicli/database/room.go
+@@ -271,7 +271,9 @@
+ 		other.UnreadMessages = r.UnreadMessages
+ 		hasChanges = true
+ 	}
+-	if r.MarkedUnread != other.MarkedUnread {
++	// Compare values: rooms loaded from the database always have a flag, so
++	// comparing pointers marked every room in a sync as changed.
++	if r.MarkedUnread != nil && ptr.Val(r.MarkedUnread) != ptr.Val(other.MarkedUnread) {
+ 		other.MarkedUnread = r.MarkedUnread
+ 		hasChanges = true
+ 	}
