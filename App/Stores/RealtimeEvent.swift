@@ -7,7 +7,8 @@ enum RealtimeEvent {
     case connected(requiresResync: Bool)
     case disconnected
     /// A sequence gap or an event without its payload means at least one change
-    /// could not be applied, so the UI reloads from the local database.
+    /// could not be applied, so the UI reloads from the local database. The
+    /// core also asks for it after a sync that changed too many chats to send.
     case resyncRequired
     case notificationPreferencesChanged
     /// Sent on connecting and whenever it changes. It follows the changes from

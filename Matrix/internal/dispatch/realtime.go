@@ -16,6 +16,12 @@ import (
 
 const realtimeEventQueueSize = 512
 
+// maxSyncedChatUpserts is the most chats one sync updates one by one. Past
+// it, the app gets realtimeSignalChatsChanged instead. Its stream keeps the
+// newest 256 changes, so it would drop most of a bigger burst and reload
+// anyway.
+const maxSyncedChatUpserts = 200
+
 // Payload types the app's realtime stream carries.
 const (
 	realtimeTypeChatUpserted    = "chat.upserted"
@@ -30,6 +36,9 @@ const (
 	realtimeSignalSyncStatus             = "sync.status"
 	// Beeper's Bookmarks changed, here or in another Beeper app.
 	realtimeSignalBookmarks = "bookmarks.changed"
+	// Too many chats changed in one sync to send each: reload the chat list
+	// and open chat from the database.
+	realtimeSignalChatsChanged = "chats.changed"
 )
 
 // realtimeChange is one change sent to the app. Seq increases by one per
