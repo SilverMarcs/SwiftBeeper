@@ -64,10 +64,22 @@ func (h *eventHub) processSyncComplete(syncComplete *jsoncmd.SyncComplete) {
 			upserted[id.RoomID(change.ChatID)] = true
 		}
 	}
+	// A catch-up after a long offline stretch can change every chat. The app
+	// would drop most of that many updates and reload anyway, so only the
+	// open chats get theirs and the app reloads the rest once.
+	reload := len(upserted) > maxSyncedChatUpserts
+	if reload {
+		for roomID := range upserted {
+			if !h.isWatching(string(roomID), true) {
+				delete(upserted, roomID)
+			}
+		}
+	}
 	summaries := dispatcher.syncedChatSummaries(syncComplete, upserted)
 	for _, change := range changes {
 		detailed := change.Type == realtimeTypeMessageUpserted || change.Type == realtimeTypeReceiptUpdated
-		if !h.isWatching(change.ChatID, detailed) {
+		if !h.isWatching(change.ChatID, detailed) ||
+			reload && change.Type == realtimeTypeChatUpserted && !upserted[id.RoomID(change.ChatID)] {
 			continue
 		}
 		switch change.Type {
@@ -94,6 +106,9 @@ func (h *eventHub) processSyncComplete(syncComplete *jsoncmd.SyncComplete) {
 		default:
 			sendChange[struct{}](h, change.Type, change.ChatID, nil, nil)
 		}
+	}
+	if reload {
+		h.signal(realtimeSignalChatsChanged)
 	}
 }
 

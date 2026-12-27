@@ -88,6 +88,9 @@ final class RealtimeService {
         case "resync.required":
             onEvent(.resyncRequired)
             onEvent(.notificationPreferencesChanged)
+        case "chats.changed":
+            // A sync changed more chats than the core sends one by one.
+            onEvent(.resyncRequired)
         case "push.preferences.changed":
             onEvent(.notificationPreferencesChanged)
         case "bookmarks.changed":
