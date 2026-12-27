@@ -363,3 +363,77 @@
  		other.MarkedUnread = r.MarkedUnread
  		hasChanges = true
  	}
+--- a/pkg/hicli/database/database.go
++++ b/pkg/hicli/database/database.go
+@@ -39,7 +39,7 @@
+ 		AccountData:      &AccountDataQuery{QueryHelper: dbutil.MakeQueryHelper(rawDB, newAccountData)},
+ 		Room:             &RoomQuery{QueryHelper: dbutil.MakeQueryHelper(rawDB, newRoom)},
+ 		InvitedRoom:      &InvitedRoomQuery{QueryHelper: dbutil.MakeQueryHelper(rawDB, newInvitedRoom)},
+-		Event:            &EventQuery{QueryHelper: eventQH},
++		Event:            &EventQuery{QueryHelper: eventQH, upsert: preparedQuery{query: upsertEventQuery}},
+ 		CurrentState:     &CurrentStateQuery{QueryHelper: eventQH},
+ 		Timeline:         &TimelineQuery{QueryHelper: eventQH},
+ 		SessionRequest:   &SessionRequestQuery{QueryHelper: dbutil.MakeQueryHelper(rawDB, newSessionRequest)},
+--- a/pkg/hicli/database/event.go
++++ b/pkg/hicli/database/event.go
+@@ -111,6 +111,7 @@
+ 
+ type EventQuery struct {
+ 	*dbutil.QueryHelper[*Event]
++	upsert preparedQuery
+ }
+ 
+ func (eq *EventQuery) GetFailedByMegolmSessionID(ctx context.Context, roomID id.RoomID, sessionID id.SessionID) ([]*Event, error) {
+@@ -146,7 +147,7 @@
+ }
+ 
+ func (eq *EventQuery) Upsert(ctx context.Context, evt *Event) (rowID EventRowID, err error) {
+-	err = eq.GetDB().QueryRow(ctx, upsertEventQuery, evt.sqlVariables()...).Scan(&rowID)
++	err = eq.upsert.queryRow(ctx, eq.GetDB(), evt.sqlVariables()...).Scan(&rowID)
+ 	if err == nil {
+ 		evt.RowID = rowID
+ 	}
+--- a/pkg/hicli/database/prepared.go
++++ b/pkg/hicli/database/prepared.go
+@@ -0,0 +1,41 @@
++package database
++
++import (
++	"context"
++	"database/sql"
++	"regexp"
++	"sync"
++
++	"go.mau.fi/util/dbutil"
++)
++
++// preparedQuery runs a hot query inside transactions as a statement SQLite
++// compiles once per connection instead of on every call. Compiling the event
++// upsert also compiles the event table's indexes and triggers, which costs
++// more than running it, and sync runs it once per event.
++type preparedQuery struct {
++	query string
++	lock  sync.Mutex
++	stmt  *sql.Stmt
++	err   error
++}
++
++var positionalParam = regexp.MustCompile(`\$(\d+)`)
++
++func (pq *preparedQuery) queryRow(ctx context.Context, db *dbutil.Database, args ...any) *sql.Row {
++	txn, ok := db.Execable(ctx).(*dbutil.LoggingTxn)
++	if !ok || db.Dialect != dbutil.SQLite {
++		return db.QueryRow(ctx, pq.query, args...)
++	}
++	pq.lock.Lock()
++	if pq.stmt == nil && pq.err == nil {
++		// The same placeholder rewrite dbutil applies to SQLite queries.
++		pq.stmt, pq.err = db.RawDB.PrepareContext(context.WithoutCancel(ctx), positionalParam.ReplaceAllString(pq.query, "?$1"))
++	}
++	stmt := pq.stmt
++	pq.lock.Unlock()
++	if stmt == nil {
++		return db.QueryRow(ctx, pq.query, args...)
++	}
++	return txn.UnderlyingTx.StmtContext(ctx, stmt).QueryRowContext(ctx, args...)
++}
