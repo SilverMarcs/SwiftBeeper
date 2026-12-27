@@ -421,3 +421,87 @@
  	delay := 1 * time.Second
  	if c.syncErrors > 5 {
  		delay = min(time.Duration(c.syncErrors)*time.Second, 30*time.Second)
+--- a/pkg/hicli/database/database.go
++++ b/pkg/hicli/database/database.go
+@@ -39,7 +39,7 @@
+ 		AccountData:      &AccountDataQuery{QueryHelper: dbutil.MakeQueryHelper(rawDB, newAccountData)},
+ 		Room:             &RoomQuery{QueryHelper: dbutil.MakeQueryHelper(rawDB, newRoom)},
+ 		InvitedRoom:      &InvitedRoomQuery{QueryHelper: dbutil.MakeQueryHelper(rawDB, newInvitedRoom)},
+-		Event:            &EventQuery{QueryHelper: eventQH},
++		Event:            &EventQuery{QueryHelper: eventQH, upsert: preparedQuery{query: upsertEventQuery}},
+ 		CurrentState:     &CurrentStateQuery{QueryHelper: eventQH},
+ 		Timeline:         &TimelineQuery{QueryHelper: eventQH},
+ 		SessionRequest:   &SessionRequestQuery{QueryHelper: dbutil.MakeQueryHelper(rawDB, newSessionRequest)},
+--- a/pkg/hicli/database/event.go
++++ b/pkg/hicli/database/event.go
+@@ -111,6 +111,7 @@
+ 
+ type EventQuery struct {
+ 	*dbutil.QueryHelper[*Event]
++	upsert preparedQuery
+ }
+ 
+ func (eq *EventQuery) GetFailedByMegolmSessionID(ctx context.Context, roomID id.RoomID, sessionID id.SessionID) ([]*Event, error) {
+@@ -146,7 +147,7 @@
+ }
+ 
+ func (eq *EventQuery) Upsert(ctx context.Context, evt *Event) (rowID EventRowID, err error) {
+-	err = eq.GetDB().QueryRow(ctx, upsertEventQuery, evt.sqlVariables()...).Scan(&rowID)
++	err = eq.upsert.queryRow(ctx, eq.GetDB(), evt.sqlVariables()...).Scan(&rowID)
+ 	if err == nil {
+ 		evt.RowID = rowID
+ 	}
+--- a/pkg/hicli/database/prepared.go
++++ b/pkg/hicli/database/prepared.go
+@@ -0,0 +1,51 @@
++package database
++
++import (
++	"context"
++	"database/sql"
++	"regexp"
++	"sync"
++	"weak"
++
++	"go.mau.fi/util/dbutil"
++)
++
++// preparedQuery runs a hot query as a statement prepared once per
++// transaction rather than on every call. The transaction closes the
++// statement when it commits or rolls back, so none outlives it. Compiling
++// the event upsert also compiles the event table's indexes and triggers,
++// which costs more than running it, and a sync runs it once per event
++// inside one transaction.
++type preparedQuery struct {
++	query string
++	lock  sync.Mutex
++	// Weak, so a finished transaction, and the sync payload its context
++	// holds, is not kept alive until the next one. The live transaction
++	// holds its statements.
++	tx   weak.Pointer[sql.Tx]
++	stmt weak.Pointer[sql.Stmt]
++}
++
++var positionalParam = regexp.MustCompile(`\$(\d+)`)
++
++// queryRow behaves like db.QueryRow. Outside a transaction it is db.QueryRow.
++func (pq *preparedQuery) queryRow(ctx context.Context, db *dbutil.Database, args ...any) *sql.Row {
++	txn, ok := db.Execable(ctx).(*dbutil.LoggingTxn)
++	if !ok || db.Dialect != dbutil.SQLite {
++		return db.QueryRow(ctx, pq.query, args...)
++	}
++	pq.lock.Lock()
++	stmt := pq.stmt.Value()
++	if stmt == nil || pq.tx.Value() != txn.UnderlyingTx {
++		// The same placeholder rewrite dbutil applies to SQLite queries.
++		var err error
++		stmt, err = txn.UnderlyingTx.PrepareContext(ctx, positionalParam.ReplaceAllString(pq.query, "?$1"))
++		if err != nil {
++			pq.lock.Unlock()
++			return db.QueryRow(ctx, pq.query, args...)
++		}
++		pq.tx, pq.stmt = weak.Make(txn.UnderlyingTx), weak.Make(stmt)
++	}
++	pq.lock.Unlock()
++	return stmt.QueryRowContext(ctx, args...)
++}
