@@ -14,6 +14,13 @@ extension PendingAttachment {
         return (Image(decorative: preview.image, scale: 1), preview.size)
     }
 
+    /// The preview only if it's already decoded, for a view that shows
+    /// another copy of the image once that loads.
+    func cachedImage() -> Image? {
+        guard let preview = PendingAttachmentPreviews.cachedPreview(for: self) else { return nil }
+        return Image(decorative: preview.image, scale: 1)
+    }
+
     /// The placeholder symbol for attachments without an image preview.
     var symbolName: String {
         if mimeType.hasPrefix("video/") { return "video" }

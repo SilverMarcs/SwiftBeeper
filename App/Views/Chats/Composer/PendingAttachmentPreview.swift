@@ -13,9 +13,10 @@ struct PendingAttachmentPreview: View {
         Group {
             if let imageURL, let galleryIndex {
                 SMVGalleryItem(index: galleryIndex) {
-                    // The sending bubble also uses this local preview.
+                    // The sending bubble uses the local preview, which
+                    // decodes in the background as the photo is added.
                     CachedAsyncImage(url: imageURL, targetSize: MediaBubbleSize.decodePixelSize) {
-                        if let image = pending.decodedImage()?.image {
+                        if let image = pending.cachedImage() {
                             image.resizable()
                         }
                     }
