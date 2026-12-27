@@ -4,8 +4,10 @@ import ImageIO
 
 /// Downsampled previews of picked images, kept per attachment while it's in
 /// the composer or sending. The system evicts them under memory pressure.
-enum PendingAttachmentPreviews {
-    final class Preview {
+/// Decoding a camera photo takes tens of milliseconds, so the composer
+/// prepares them off the main actor as images are added.
+nonisolated enum PendingAttachmentPreviews {
+    nonisolated final class Preview: Sendable {
         let image: CGImage
         /// The full image's size in pixels, upright.
         let size: CGSize
@@ -16,12 +18,29 @@ enum PendingAttachmentPreviews {
         }
     }
 
-    private static let cache: NSCache<NSUUID, Preview> = {
+    /// `NSCache` is thread-safe.
+    nonisolated(unsafe) private static let cache: NSCache<NSUUID, Preview> = {
         let cache = NSCache<NSUUID, Preview>()
         cache.countLimit = 40
         return cache
     }()
 
+    /// Decodes the previews of added images in the background, so the views
+    /// showing them find them ready instead of decoding during layout.
+    static func prepare(_ attachments: [PendingAttachment]) {
+        for attachment in attachments where attachment.mimeType.hasPrefix("image/") && cachedPreview(for: attachment) == nil {
+            Task.detached(priority: .userInitiated) {
+                _ = preview(for: attachment)
+            }
+        }
+    }
+
+    /// The preview if it's already decoded.
+    static func cachedPreview(for attachment: PendingAttachment) -> Preview? {
+        cache.object(forKey: attachment.id as NSUUID)
+    }
+
+    /// The preview, decoded now if it isn't ready yet.
     static func preview(for attachment: PendingAttachment) -> Preview? {
         let key = attachment.id as NSUUID
         if let cached = cache.object(forKey: key) { return cached }

@@ -49,7 +49,11 @@ final class ShareModel {
             attachment = content.attachment
             text = content.text
             if let attachment, attachment.mimeType.hasPrefix("image/") {
-                attachmentPreview = ImageThumbnail.make(from: attachment.fileData, maximumPixelSize: 400)
+                // Decoding a camera photo would hold up the sheet's first frames.
+                let data = attachment.fileData
+                attachmentPreview = await Task.detached(priority: .userInitiated) {
+                    ImageThumbnail.make(from: data, maximumPixelSize: 400)
+                }.value
             }
         } catch {
             errorMessage = error.localizedDescription

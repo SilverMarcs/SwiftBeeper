@@ -22,7 +22,11 @@ final class Composer {
         }
     }
     var pendingAttachments: [PendingAttachment] = [] {
-        didSet { PendingAttachmentImageSource.update(from: oldValue, to: pendingAttachments) }
+        didSet {
+            PendingAttachmentImageSource.update(from: oldValue, to: pendingAttachments)
+            let previousIDs = Set(oldValue.map(\.id))
+            PendingAttachmentPreviews.prepare(pendingAttachments.filter { !previousIDs.contains($0.id) })
+        }
     }
     private(set) var replyingTo: Message?
     private(set) var editing: Message?
