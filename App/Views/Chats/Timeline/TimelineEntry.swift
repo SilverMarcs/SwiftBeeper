@@ -110,35 +110,26 @@ struct TimelineEntry: Identifiable, Equatable {
     /// `startsRun` says which rows begin a run of messages that could fold
     /// together. How the messages from there on split into rows doesn't
     /// depend on any message before, so a rescan can start at such a row.
-    /// Before each later run, `stopsBefore` gets the index of its first
-    /// message and can end the scan there; `end` is where the scan ended.
     static func galleryRows(
         in messages: ArraySlice<Message>,
-        firstUnreadID: String?,
-        stopsBefore: (Int) -> Bool = { _ in false }
-    ) -> (rows: [[Message]], startsRun: [Bool], end: Int) {
+        firstUnreadID: String?
+    ) -> (rows: [[Message]], startsRun: [Bool]) {
         var rows: [[Message]] = []
         var startsRun: [Bool] = []
         var run: GalleryRun?
-        for index in messages.indices {
-            let message = messages[index]
-            if message.id != firstUnreadID, run?.append(message) == true { continue }
-            if let run {
-                let runRows = run.rows
-                rows += runRows
-                startsRun.append(true)
-                startsRun += repeatElement(false, count: runRows.count - 1)
-                if stopsBefore(index) { return (rows, startsRun, index) }
-            }
-            run = GalleryRun(startingWith: message)
-        }
-        if let run {
-            let runRows = run.rows
+        func add(_ run: GalleryRun?) {
+            guard let runRows = run?.rows else { return }
             rows += runRows
             startsRun.append(true)
             startsRun += repeatElement(false, count: runRows.count - 1)
         }
-        return (rows, startsRun, messages.endIndex)
+        for message in messages {
+            if message.id != firstUnreadID, run?.append(message) == true { continue }
+            add(run)
+            run = GalleryRun(startingWith: message)
+        }
+        add(run)
+        return (rows, startsRun)
     }
 
     /// The message the "New Messages" divider sits above: the first after the

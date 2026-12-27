@@ -3,9 +3,9 @@ import Foundation
 /// The last derived message rows of a timeline. `ChatTimelineView`'s body also
 /// runs for typing, the outbox, loading state and the composer, and rebuilding
 /// every row from all loaded messages each time grows with history; this hands
-/// back the previous rows while their inputs are unchanged. When messages
-/// change, it rebuilds only the rows around the change, since a row depends
-/// only on the rows beside it and on the messages it quotes.
+/// back the previous rows while their inputs are unchanged. When only the
+/// newest messages change, as when one arrives or gets a reaction, it
+/// rebuilds just the rows from there down; any other change rebuilds them all.
 final class TimelineEntriesCache {
     /// Inputs every row depends on; a change rebuilds all of them.
     private struct RowInputs: Equatable {
@@ -59,8 +59,9 @@ final class TimelineEntriesCache {
     /// Whether two messages share an ID. Lookups then return the first, which
     /// only a full rebuild keeps track of.
     private var hasRepeatedIDs = false
-    /// How many rows quote each message, above the reply or as a thread's root.
-    private var quoteCounts: [Message.ID: Int] = [:]
+    #if DEBUG
+    private var partialUpdateCount = 0
+    #endif
     private var items: [TimelineItem] = []
     /// The caption below the user's newest message, from the same inputs as
     /// the rows.
@@ -172,103 +173,75 @@ final class TimelineEntriesCache {
         entries = entries(rows: scan.rows, building: scan.rows.indices)
         rowStarts = Self.starts(of: scan.rows, from: 0)
         rowStartsRun = scan.startsRun
-        quoteCounts = [:]
-        countQuotes(in: entries[...], by: 1)
         self.messages = messages
     }
 
-    /// Rebuilds the rows from just above the first changed message to where
-    /// the rows match the previous ones again. False when only rebuilding
-    /// every row will do.
+    /// How far from the newest message a change can start and still
+    /// rebuild only the rows below it.
+    private static let partialUpdateDepth = 50
+
+    /// Rebuilds the rows from just above the first changed message to the
+    /// newest, when the change is among the newest messages. False when only
+    /// rebuilding every row will do.
     private func update(to messages: [Message]) -> Bool {
         let old = self.messages
-        guard !hasRepeatedIDs, !entries.isEmpty, !messages.isEmpty else { return false }
+        guard !hasRepeatedIDs, !entries.isEmpty else { return false }
         let common = min(old.count, messages.count)
-        var prefix = 0
-        while prefix < common, old[prefix] == messages[prefix] {
-            prefix += 1
+        var unchanged = 0
+        while unchanged < common, old[unchanged] == messages[unchanged] {
+            unchanged += 1
         }
-        var suffix = 0
-        while suffix < common - prefix, old[old.count - 1 - suffix] == messages[messages.count - 1 - suffix] {
-            suffix += 1
+        if unchanged == old.count, unchanged == messages.count {
+            self.messages = messages
+            return true
         }
-        let removed = old[prefix..<(old.count - suffix)]
-        let inserted = messages[prefix..<(messages.count - suffix)]
-        self.messages = messages
-        guard !removed.isEmpty || !inserted.isEmpty else { return true }
+        guard unchanged > 0, old.count - unchanged <= Self.partialUpdateDepth else { return false }
 
-        for message in removed {
-            messagesByID[message.id] = nil
-        }
-        for message in inserted where messagesByID.updateValue(message, forKey: message.id) != nil {
-            return false
-        }
-
-        // Rescan from the last row before the change that starts a run, as
-        // the scan from the start would have.
-        var first = max(rowStarts.partitioningIndex { $0 >= prefix } - 1, 0)
+        // Rescan from the last row above the change that starts a run, as
+        // the scan from the first message would have.
+        var first = rowStarts.partitioningIndex { $0 >= unchanged } - 1
         while !rowStartsRun[first] {
             first -= 1
         }
-        let shift = messages.count - old.count
-        let unchangedFrom = messages.count - suffix
-        let scan = TimelineEntry.galleryRows(
-            in: messages[rowStarts[first]...],
-            firstUnreadID: rowInputs?.firstUnreadID
-        ) { index in
-            // Once a run starts on the unchanged tail where one started
-            // before, every row from there on is as before.
-            index >= unchangedFrom && self.row(startingRunAt: index - shift) != nil
+        // The row above that one is rebuilt too, as its neighbour below may
+        // have changed. The rows above it stay, unless one quotes a changed message.
+        let kept = max(first - 1, 0)
+        let changedIDs = Set(old[unchanged...].map(\.id) + messages[unchanged...].map(\.id))
+        for index in 0..<kept where entries[index].quotes(anyOf: changedIDs) {
+            return false
         }
-        let rejoined = scan.end < messages.count ? row(startingRunAt: scan.end - shift) : nil
+        for message in old[unchanged...] {
+            messagesByID[message.id] = nil
+        }
+        for message in messages[unchanged...] where messagesByID.updateValue(message, forKey: message.id) != nil {
+            return false
+        }
 
-        // The row above the rescan's first, whose neighbour below may have
-        // changed, through the first row as before, whose neighbour above may have.
-        let lower = max(first - 1, 0)
-        let upper = rejoined.map { $0 + 1 } ?? entries.count
-        var rows: [[Message]] = lower > 0 ? [entries[lower - 1].messages] : []
+        let scan = TimelineEntry.galleryRows(in: messages[rowStarts[first]...], firstUnreadID: rowInputs?.firstUnreadID)
+        var rows = kept > 0 ? [entries[kept - 1].messages] : []
         let rangeStart = rows.count
-        if lower < first {
-            rows.append(entries[lower].messages)
+        var starts = Self.starts(of: scan.rows, from: rowStarts[first])
+        var startsRun = scan.startsRun
+        if kept < first {
+            rows.append(entries[kept].messages)
+            starts.insert(rowStarts[kept], at: 0)
+            startsRun.insert(rowStartsRun[kept], at: 0)
         }
         rows += scan.rows
-        if let rejoined {
-            rows.append(entries[rejoined].messages)
+        entries.replaceSubrange(kept..., with: entries(rows: rows, building: rangeStart..<rows.count))
+        rowStarts.replaceSubrange(kept..., with: starts)
+        rowStartsRun.replaceSubrange(kept..., with: startsRun)
+        self.messages = messages
+        #if DEBUG
+        partialUpdateCount += 1
+        if partialUpdateCount.isMultiple(of: 16) {
+            let fullScan = TimelineEntry.galleryRows(in: messages[...], firstUnreadID: rowInputs?.firstUnreadID)
+            assert(
+                entries == self.entries(rows: fullScan.rows, building: fullScan.rows.indices),
+                "Rebuilding only the newest timeline rows diverged from rebuilding them all"
+            )
         }
-        let rangeEnd = rows.count
-        if upper < entries.count {
-            rows.append(entries[upper].messages)
-        }
-        let rebuilt = entries(rows: rows, building: rangeStart..<rangeEnd)
-
-        var starts = lower < first ? [rowStarts[lower]] : []
-        starts += Self.starts(of: scan.rows, from: rowStarts[first])
-        var startsRun = lower < first ? [rowStartsRun[lower]] : []
-        startsRun += scan.startsRun
-        if rejoined != nil {
-            starts.append(scan.end)
-            startsRun.append(true)
-        }
-        countQuotes(in: entries[lower..<upper], by: -1)
-        entries.replaceSubrange(lower..<upper, with: rebuilt)
-        countQuotes(in: rebuilt[...], by: 1)
-        rowStarts.replaceSubrange(lower..<upper, with: starts)
-        rowStartsRun.replaceSubrange(lower..<upper, with: startsRun)
-        if shift != 0 {
-            for index in (lower + starts.count)..<rowStarts.count {
-                rowStarts[index] += shift
-            }
-        }
-
-        // Rows outside the rebuilt ones can quote a changed message.
-        let changedIDs = Set(removed.map(\.id) + inserted.map(\.id))
-        if changedIDs.contains(where: { quoteCounts[$0] != nil }) {
-            let rebuiltRows = lower..<(lower + rebuilt.count)
-            for index in entries.indices where !rebuiltRows.contains(index)
-                && entries[index].quotes(anyOf: changedIDs) {
-                entries[index] = entries[index].resolvingQuotes(with: lookup)
-            }
-        }
+        #endif
         return true
     }
 
@@ -295,25 +268,6 @@ final class TimelineEntriesCache {
         messagesByID[id] ?? rowInputs?.quotedMessages[id]
     }
 
-    /// The row that starts a run at `messageIndex` in `messages` as they were.
-    private func row(startingRunAt messageIndex: Int) -> Int? {
-        let row = rowStarts.partitioningIndex { $0 >= messageIndex }
-        guard row < rowStarts.count, rowStarts[row] == messageIndex, rowStartsRun[row] else { return nil }
-        return row
-    }
-
-    private func countQuotes(in entries: ArraySlice<TimelineEntry>, by change: Int) {
-        func count(_ id: Message.ID?) {
-            guard let id else { return }
-            let count = quoteCounts[id, default: 0] + change
-            quoteCounts[id] = count == 0 ? nil : count
-        }
-        for index in entries.indices {
-            count(entries[index].message.linkedMessageID)
-            count(entries[index].message.broadcastThreadRootID)
-        }
-    }
-
     private static func starts(of rows: [[Message]], from start: Int) -> [Int] {
         var next = start
         return rows.map { row in
@@ -331,20 +285,6 @@ private extension TimelineEntry {
     func quotes(anyOf ids: Set<Message.ID>) -> Bool {
         message.linkedMessageID.map(ids.contains) == true
             || message.broadcastThreadRootID.map(ids.contains) == true
-    }
-
-    func resolvingQuotes(with lookup: (Message.ID) -> Message?) -> TimelineEntry {
-        TimelineEntry(
-            message: message,
-            galleryMessages: galleryMessages,
-            showsTimestamp: showsTimestamp,
-            isFirstInGroup: isFirstInGroup,
-            isLastInGroup: isLastInGroup,
-            startsSenderRun: startsSenderRun,
-            bubbleJoins: bubbleJoins,
-            linkedMessage: message.linkedMessageID.flatMap(lookup),
-            threadRoot: message.broadcastThreadRootID.flatMap(lookup)
-        )
     }
 }
 
