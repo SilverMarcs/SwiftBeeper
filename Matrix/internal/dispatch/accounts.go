@@ -9,7 +9,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
+	"go.mau.fi/util/retryafter"
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -21,6 +24,12 @@ const (
 	// matrixAccountID identifies the Beeper Matrix account itself, as opposed
 	// to a bridged network login.
 	matrixAccountID = "hungryserv"
+	// How long a session waits for the user's profile from the server, and
+	// before retrying a rate limit or server error that names no delay.
+	ownProfileTimeout    = 3 * time.Second
+	ownProfileRetryDelay = 500 * time.Millisecond
+	// How many recent chats' member events the stored profile is read from.
+	storedProfileRoomLimit = 50
 )
 
 // bridgeStateContent matches the com.beeper.bridge_state account data event.
@@ -82,20 +91,93 @@ func (s *Dispatcher) getSession(ctx context.Context) (any, error) {
 		return nil, err
 	}
 
-	cli := s.rt.Client()
-	user := newUser(string(cli.Account.UserID), "", "", "", true)
+	userID := s.rt.Client().Account.UserID
+	profile := s.fetchOwnProfile(ctx, userID)
+	if profile == nil {
+		profile = s.storedOwnProfile(ctx, userID)
+	}
+	if profile != nil {
+		return wire.SessionOutput{User: *profile, Accounts: accounts}, nil
+	}
+	// Without a Matrix profile, a login's name and picture stand in. The ID
+	// stays the Matrix user's, which the app matches senders and mentions to.
+	user := newUser(string(userID), "", "", "", true)
 	for _, account := range accounts {
 		if account.User.IsSelf && account.User.FullName != "" && account.User.FullName != account.User.ID {
-			user = account.User
+			user = newUser(string(userID), account.User.FullName, account.User.ImgURL, "", true)
 			break
 		}
 	}
-	if profile, profileErr := cli.Client.GetProfile(ctx, cli.Account.UserID); profileErr == nil && profile != nil &&
-		(strings.TrimSpace(profile.DisplayName) != "" || !profile.AvatarURL.IsEmpty()) {
-		user = newUser(string(cli.Account.UserID), profile.DisplayName, profile.AvatarURL.String(), "", true)
-	}
-
 	return wire.SessionOutput{User: user, Accounts: accounts}, nil
+}
+
+// fetchOwnProfile asks the server for the user's profile, briefly: the app
+// waits on the session for its network filters and badges at launch and on
+// every reconnection, and the SDK's own retries would hold it for the
+// command's whole 20 seconds on a dead network. A rate limit or server error
+// gets one more try if it clears in time. When the server doesn't answer, the
+// profile it last gave stands in. Nil means no profile.
+func (s *Dispatcher) fetchOwnProfile(ctx context.Context, userID id.UserID) *wire.User {
+	ctx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), ownProfileTimeout)
+	defer cancel()
+	client := s.rt.Client().Client
+	profile, err := client.GetProfile(ctx, userID)
+	if delay, ok := profileRetryDelay(ctx, err); ok {
+		select {
+		case <-time.After(delay):
+			profile, err = client.GetProfile(ctx, userID)
+		case <-ctx.Done():
+		}
+	}
+	if err == nil {
+		var user *wire.User
+		if profile != nil && (strings.TrimSpace(profile.DisplayName) != "" || !profile.AvatarURL.IsEmpty()) {
+			fetched := newUser(string(userID), profile.DisplayName, profile.AvatarURL.String(), "", true)
+			user = &fetched
+		}
+		s.ownProfile.Store(user)
+		return user
+	}
+	if last := s.ownProfile.Load(); last != nil && last.ID == string(userID) {
+		return last
+	}
+	return nil
+}
+
+// profileRetryDelay reports how long to wait before retrying a failed
+// profile request, for the errors the SDK itself retries, when the wait
+// leaves time for the retry before ctx's deadline.
+func profileRetryDelay(ctx context.Context, err error) (time.Duration, bool) {
+	var httpErr mautrix.HTTPError
+	if !errors.As(err, &httpErr) || httpErr.Response == nil || !retryafter.Should(httpErr.Response.StatusCode, true) {
+		return 0, false
+	}
+	delay := max(retryafter.Parse(httpErr.Response.Header.Get("Retry-After"), ownProfileRetryDelay), 0)
+	deadline, ok := ctx.Deadline()
+	return delay, !ok || time.Until(deadline) > delay+ownProfileRetryDelay
+}
+
+// storedOwnProfile reads the user's name and picture from their member events
+// in the most recent chats, taking the most common, then the most recent. It
+// stands in for the server's profile on a cold start without one.
+func (s *Dispatcher) storedOwnProfile(ctx context.Context, userID id.UserID) *wire.User {
+	var name, avatar string
+	err := s.rt.Client().DB.QueryRow(ctx, `
+		SELECT COALESCE(json_extract(e.content,'$.displayname'),''), COALESCE(json_extract(e.content,'$.avatar_url'),''),
+		       COUNT(*) AS uses, MAX(r.sorting_timestamp) AS latest
+		FROM (SELECT room_id, sorting_timestamp FROM room ORDER BY sorting_timestamp DESC LIMIT ?) r
+		JOIN current_state cs ON cs.room_id=r.room_id AND cs.event_type='m.room.member' AND cs.state_key=?
+		JOIN event e ON e.rowid=cs.event_rowid
+		WHERE cs.membership='join' AND (TRIM(COALESCE(json_extract(e.content,'$.displayname'),''))<>''
+		      OR TRIM(COALESCE(json_extract(e.content,'$.avatar_url'),''))<>'')
+		GROUP BY 1, 2
+		ORDER BY uses DESC, latest DESC
+		LIMIT 1`, storedProfileRoomLimit, userID).Scan(&name, &avatar, new(int), new(sql.NullInt64))
+	if err != nil {
+		return nil
+	}
+	user := newUser(string(userID), name, avatar, "", true)
+	return &user
 }
 
 func (s *Dispatcher) buildAccountLookup(ctx context.Context) (*accountLookup, error) {

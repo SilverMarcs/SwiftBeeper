@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 
@@ -25,11 +26,13 @@ type Dispatcher struct {
 	assets *assetCache
 	// The accounts parsed from the last bridge state read.
 	accountsCache accountsCache
-	threads       threadFollows
-	searchIndex   messageSearchIndex
-	linkPreviews  linkPreviewCache
-	bookmarks     bookmarkState
-	customEmoji   customEmojiCache
+	// The profile the server last gave for the signed-in user.
+	ownProfile   atomic.Pointer[wire.User]
+	threads      threadFollows
+	searchIndex  messageSearchIndex
+	linkPreviews linkPreviewCache
+	bookmarks    bookmarkState
+	customEmoji  customEmojiCache
 }
 
 func New(rt *gomuksruntime.Runtime) *Dispatcher {
