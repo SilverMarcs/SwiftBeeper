@@ -395,7 +395,7 @@
  	}
 --- a/pkg/hicli/database/prepared.go
 +++ b/pkg/hicli/database/prepared.go
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,46 @@
 +package database
 +
 +import (
@@ -407,33 +407,38 @@
 +	"go.mau.fi/util/dbutil"
 +)
 +
-+// preparedQuery runs a hot query inside transactions as a statement SQLite
-+// compiles once per connection instead of on every call. Compiling the event
-+// upsert also compiles the event table's indexes and triggers, which costs
-+// more than running it, and sync runs it once per event.
++// preparedQuery runs a hot query as a statement prepared once per
++// transaction rather than on every call. The transaction closes the
++// statement when it commits or rolls back, so none outlives it. Compiling
++// the event upsert also compiles the event table's indexes and triggers,
++// which costs more than running it, and a sync runs it once per event
++// inside one transaction.
 +type preparedQuery struct {
 +	query string
 +	lock  sync.Mutex
++	tx    *sql.Tx
 +	stmt  *sql.Stmt
-+	err   error
 +}
 +
 +var positionalParam = regexp.MustCompile(`\$(\d+)`)
 +
++// queryRow behaves like db.QueryRow. Outside a transaction it is db.QueryRow.
 +func (pq *preparedQuery) queryRow(ctx context.Context, db *dbutil.Database, args ...any) *sql.Row {
 +	txn, ok := db.Execable(ctx).(*dbutil.LoggingTxn)
 +	if !ok || db.Dialect != dbutil.SQLite {
 +		return db.QueryRow(ctx, pq.query, args...)
 +	}
 +	pq.lock.Lock()
-+	if pq.stmt == nil && pq.err == nil {
++	if pq.tx != txn.UnderlyingTx {
 +		// The same placeholder rewrite dbutil applies to SQLite queries.
-+		pq.stmt, pq.err = db.RawDB.PrepareContext(context.WithoutCancel(ctx), positionalParam.ReplaceAllString(pq.query, "?$1"))
++		stmt, err := txn.UnderlyingTx.PrepareContext(ctx, positionalParam.ReplaceAllString(pq.query, "?$1"))
++		if err != nil {
++			pq.lock.Unlock()
++			return db.QueryRow(ctx, pq.query, args...)
++		}
++		pq.tx, pq.stmt = txn.UnderlyingTx, stmt
 +	}
 +	stmt := pq.stmt
 +	pq.lock.Unlock()
-+	if stmt == nil {
-+		return db.QueryRow(ctx, pq.query, args...)
-+	}
-+	return txn.UnderlyingTx.StmtContext(ctx, stmt).QueryRowContext(ctx, args...)
++	return stmt.QueryRowContext(ctx, args...)
 +}
