@@ -6,8 +6,7 @@ import Security
 /// whose items show a password dialog to any build signed differently from the
 /// one that saved them, the data protection keychain never asks the user.
 /// Development builds keep their own items, so they never read or delete the
-/// release app's. On the Mac, an item still in the login keychain from an
-/// earlier version moves over the first time it's read.
+/// release app's.
 nonisolated struct KeychainItem: Sendable {
     let service: String
     let account: String
@@ -19,12 +18,7 @@ nonisolated struct KeychainItem: Sendable {
 
     /// The stored data, or nil when nothing is saved.
     func load() throws -> Data? {
-        if let data = try copyData(try query) { return data }
-        #if os(macOS)
-        return moveLegacyItem()
-        #else
-        return nil
-        #endif
+        try copyData(try query)
     }
 
     func save(_ data: Data) throws {
@@ -41,11 +35,6 @@ nonisolated struct KeychainItem: Sendable {
 
     func remove() throws {
         let status = SecItemDelete(try query as CFDictionary)
-        #if os(macOS)
-        // Otherwise the next load would move a leftover login keychain copy back.
-        _ = Self.preventLegacyPrompts
-        SecItemDelete(legacyQuery as CFDictionary)
-        #endif
         if status != errSecItemNotFound { try Self.check(status) }
     }
 
@@ -85,35 +74,6 @@ nonisolated struct KeychainItem: Sendable {
     #endif
 
     #if os(macOS)
-    /// On the Mac, `false` limits a query to the login keychain; without the
-    /// key, a query matches items in both keychains, so deleting the old copy
-    /// would also delete the new one.
-    private var legacyQuery: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account,
-         kSecUseDataProtectionKeychain as String: false]
-    }
-
-    /// Copies the login keychain's item into the data protection keychain and
-    /// removes the old one. The release app passes the old item's access list
-    /// silently; any other build is refused at once instead of asking.
-    private func moveLegacyItem() -> Data? {
-        _ = Self.preventLegacyPrompts
-        guard let data = try? copyData(legacyQuery) else { return nil }
-        if (try? save(data)) != nil { SecItemDelete(legacyQuery as CFDictionary) }
-        return data
-    }
-
-    /// Login keychain calls fail instead of showing a password or "allow access"
-    /// dialog, which would block the calling thread until someone answers. This
-    /// covers the whole process and stays off; nothing in Relay needs those
-    /// dialogs. It's deprecated, but `kSecUseAuthenticationUIFail` doesn't stop
-    /// these dialogs.
-    private static let preventLegacyPrompts: Void = {
-        SecKeychainSetUserInteractionAllowed(false)
-    }()
-
     /// Whether a development certificate signed this copy, as it does every
     /// local build, including local Release builds; releases carry a Developer
     /// ID signature.

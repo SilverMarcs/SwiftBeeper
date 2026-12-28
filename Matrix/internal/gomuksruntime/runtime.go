@@ -118,10 +118,6 @@ func (r *Runtime) Logout(ctx context.Context) error {
 	if err = os.RemoveAll(r.dataDir); err != nil {
 		return err
 	}
-	// Older builds created an upstream cache directory beside the database.
-	if err = os.RemoveAll(filepath.Join(filepath.Dir(r.dataDir), "cache")); err != nil {
-		return err
-	}
 	return r.Start(context.Background())
 }
 

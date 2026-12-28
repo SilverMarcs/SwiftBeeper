@@ -14,45 +14,19 @@ nonisolated enum MatrixStore {
     static let directory = resolveDirectory()
 
     /// Whether the store holds a database. The share extension never creates
-    /// one: an empty store would stop the app from moving in its old one.
+    /// one: without it, the extension reports that nobody is signed in.
     static var hasDatabase: Bool {
-        FileManager.default.fileExists(atPath: database(in: directory).path)
+        FileManager.default.fileExists(atPath: directory.appending(path: "data/gomuks.db").path)
     }
 
-    /// Earlier builds kept the store in the app's own container.
-    private static var legacyDirectory: URL {
-        URL.applicationSupportDirectory
-            .appending(path: "com.SilverMarcs.Relay/matrix", directoryHint: .isDirectory)
-    }
-
-    private static func database(in directory: URL) -> URL {
-        directory.appending(path: "data/gomuks.db")
-    }
-
-    /// The app group's store, after moving an earlier build's store into it.
-    /// Falls back to the old location when that move fails, so a failed
-    /// migration never looks like a sign-out.
+    /// The app group's store, or the app's own container when the app group
+    /// is unavailable.
     private static func resolveDirectory() -> URL {
-        let fileManager = FileManager.default
-        let legacy = legacyDirectory
         guard let appGroup, !appGroup.isEmpty,
-              let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
-            return legacy
+              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
+            return URL.applicationSupportDirectory
+                .appending(path: "com.SilverMarcs.Relay/matrix", directoryHint: .isDirectory)
         }
-        let shared = container.appending(path: "matrix", directoryHint: .isDirectory)
-        guard fileManager.fileExists(atPath: database(in: legacy).path),
-              !fileManager.fileExists(atPath: database(in: shared).path) else {
-            return shared
-        }
-        do {
-            // Without a database, anything here is a leftover such as a lock file.
-            if fileManager.fileExists(atPath: shared.path) {
-                try fileManager.removeItem(at: shared)
-            }
-            try fileManager.moveItem(at: legacy, to: shared)
-            return shared
-        } catch {
-            return legacy
-        }
+        return container.appending(path: "matrix", directoryHint: .isDirectory)
     }
 }
