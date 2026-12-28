@@ -3,8 +3,8 @@
 ## Automatic releases
 
 Every push to `main` starts `.github/workflows/sparkle-release.yml` on a
-GitHub-hosted `xcode-27` runner with Xcode 27.2. It archives a universal Mac app,
-signs with Developer ID, notarizes and staples the app and DMG, signs the
+GitHub-hosted `xcode-27` runner with Xcode 27.2. It archives an arm64-only Mac
+app, signs with Developer ID, notarizes and staples the app and DMG, signs the
 Sparkle feed and DMG, verifies the uploaded assets, and publishes a GitHub
 release. The Mac does not need to be online. Pull requests never run this job.
 
@@ -88,9 +88,10 @@ python3 scripts/release.py --prepare 0.2.1
 ```
 
 Preparation advances the macOS build number beyond both the project and
-published feed, archives a universal Release through `xcslot`, exports with Developer ID, verifies app-group access and
+published feed, archives an arm64 Release through `xcslot`, exports with Developer ID, verifies app-group access and
 all-device provisioning, notarizes and staples the app and DMG, and generates
-and verifies Sparkle's signed feed and update. It updates `appcast.xml` in the
+and verifies Sparkle's signed feed and update. The feed marks each update
+`arm64`, so Intel Macs keep their installed version. It updates `appcast.xml` in the
 checkout and retains the assets and a verification report under `.release/`.
 Use `--output /absolute/new/directory` to keep them elsewhere. Failed preparations
 retain build outputs and logs for inspection; successful ones remove temporary

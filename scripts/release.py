@@ -232,7 +232,10 @@ def prepare(version, output, *, build=None, ci=False, previous_feed=None):
             continue
         if "Mach-O" in subprocess.check_output(["file", "-b", str(path)], text=True):
             architectures = subprocess.check_output(["lipo", "-archs", str(path)], text=True).split()
-            assert {"arm64", "x86_64"} <= set(architectures), path
+            # Relay runs only on Apple silicon. Sparkle's prebuilt binaries stay universal.
+            assert "arm64" in architectures, path
+            if "Sparkle.framework" not in path.parts:
+                assert architectures == ["arm64"], path
             binaries.append(str(path.relative_to(app)))
     assert not list(app.rglob("gomuks.db"))
     run(["ditto", "-c", "-k", "--keepParent", app, work / "app.zip"])
@@ -265,6 +268,8 @@ def prepare(version, output, *, build=None, ci=False, previous_feed=None):
     run([tools() / "sign_update", *signing_arguments(), "--verify", assets / "appcast.xml"])
     feed = ET.parse(assets / "appcast.xml").getroot()
     item = next(item for item in feed.findall("channel/item") if item.findtext(SPARKLE + "version") == str(build))
+    # Sparkle offers this update only to Apple silicon Macs.
+    assert item.findtext(SPARKLE + "hardwareRequirements") == "arm64"
     enclosure = item.find("enclosure")
     assert enclosure.attrib["url"] == f"https://github.com/{REPO}/releases/download/{tag}/RelayApp.dmg"
     assert int(enclosure.attrib["length"]) == dmg.stat().st_size
@@ -275,7 +280,7 @@ def prepare(version, output, *, build=None, ci=False, previous_feed=None):
     (assets / "SHA256SUMS.txt").write_text("".join(f"{digest}  {name}\n" for name, digest in checksums.items()))
     report = {"version": version, "build": build, "tag": tag, "sourceFingerprint": source_fingerprint(),
               "sourceBase": run(["git", "rev-parse", "HEAD"]), "checksums": checksums,
-              "appNotary": result, "dmgNotary": dmg_notary, "universalBinaries": binaries,
+              "appNotary": result, "dmgNotary": dmg_notary, "arm64Binaries": binaries,
               "gatekeeper": "accepted app and DMG", "sparkleSignatures": "verified feed and DMG",
               "appGroup": "J52QUTREBS.com.SilverMarcs.Relay", "runtimeLaunched": False}
     (out / "release.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -321,7 +326,7 @@ def publish(out, *, ci=False):
     else:
         run(["gh", "release", "create", tag, "--repo", REPO, "--target", head, "--draft",
          "--title", f"Relay {report['version']}", "--notes",
-         f"Signed and notarized universal macOS build {report['build']}. Includes Sparkle updates.", *files])
+         f"Signed and notarized Apple silicon macOS build {report['build']}. Includes Sparkle updates.", *files])
     downloaded = out / "download-check"
     run(["gh", "release", "download", tag, "--repo", REPO, "--dir", downloaded])
     for name, digest in report["checksums"].items():
