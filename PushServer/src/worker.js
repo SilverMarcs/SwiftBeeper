@@ -112,35 +112,13 @@ async function matrixPush(request, env) {
     if (!device) { rejected.push(requested.pushkey); continue; }
     // Ignore unread-count-only updates: opening Relay clears the local badge.
     if (!incoming.event_id || !incoming.room_id) continue;
-    const payload = notification("Relay", "New message", incoming.room_id, incoming.event_id);
+    const payload = notification(incoming.room_id, incoming.event_id);
     const result = await deliver(env, device, payload);
     if (result === "expired") rejected.push(requested.pushkey);
     if (result === "failed") failed = true;
   }
   if (failed) throw new HTTPError(502, "APNs delivery failed; retry");
   return json({ rejected });
-}
-
-// POST /notify sends caller-provided text to one or all registered devices.
-async function directPush(request, env) {
-  const input = await readJSON(request);
-  if (!isBoundedString(input.title, 200) || !input.title || !isBoundedString(input.body, 2000) || !input.body ||
-      !optionalBoundedString(input.chatID, 256) || !optionalBoundedString(input.messageID, 256) ||
-      !optionalBoundedString(input.deviceID, 128) ||
-      (input.isMention !== undefined && typeof input.isMention !== "boolean")) throw new HTTPError(400, "Invalid notification");
-  const isMention = input.isMention === true;
-  const payload = notification(input.title, input.body, input.chatID, input.messageID, isMention);
-  if (new TextEncoder().encode(JSON.stringify(payload)).length > 4096) throw new HTTPError(400, "Notification exceeds APNs limit");
-  const { results } = input.deviceID
-    ? await env.DEVICES.prepare("SELECT id, token, environment FROM devices WHERE id = ?").bind(input.deviceID).all()
-    : await env.DEVICES.prepare("SELECT id, token, environment FROM devices").all();
-  if (!results.length) throw new HTTPError(404, "No registered devices");
-  let sent = 0, failed = 0;
-  for (const device of results) {
-    if (await deliver(env, device, payload) === "sent") sent++;
-    else failed++;
-  }
-  return json({ sent, failed }, failed ? 502 : 200);
 }
 
 async function route(request, env) {
@@ -155,10 +133,6 @@ async function route(request, env) {
   if (method === "GET" && path === "/pushkeys") {
     await authorize(request, env);
     return pushkeys(env);
-  }
-  if (method === "POST" && path === "/notify") {
-    await authorize(request, env);
-    return directPush(request, env);
   }
   const device = /^\/devices\/([A-Za-z0-9_-]{1,128})$/.exec(path);
   if (device && (method === "PUT" || method === "DELETE")) {

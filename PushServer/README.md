@@ -110,8 +110,8 @@ are recognized from the user IDs in `m.mentions`. Room-wide mentions, generic
 highlights and high priority cannot bypass a block. The extension discards
 edits, redactions and reactions to other people's messages.
 
-Both gateway entry points share per-device event deduplication and APNs
-collapse IDs. Transient failures release their lease for Matrix to retry.
+Each device gets an event at most once, with an APNs collapse ID. Transient
+failures release their lease for Matrix to retry.
 
 ### Matrix push rules
 
@@ -193,14 +193,6 @@ also gives the final uploads background time when leaving Relay. No message
 text is persisted by this tracking. The foreground delegate checks suppression
 before awaiting notification settings and also recognizes fallback pushes whose
 extension did not set a category.
-
-For trusted callers that already have notification text, `POST /notify` accepts
-the same bearer secret and
-`{"title":"Sender","body":"Message","chatID":"room","messageID":"event"}`.
-Optional `deviceID` selects one of your installations; otherwise it sends to all
-your registered devices. Optional `isMention: true` identifies a personal
-mention and bypasses room suppression. Use the original chat and message IDs
-so a direct send and a Matrix callback cannot become two notifications.
 
 ## Local development
 
