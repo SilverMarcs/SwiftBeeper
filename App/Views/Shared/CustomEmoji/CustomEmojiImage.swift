@@ -11,10 +11,14 @@ struct CustomEmojiImage: View {
     let dimension: CGFloat
 
     @State private var loadedFrames: CustomEmojiFrames?
+    /// The source and size `loadedFrames` belong to. A reused view keeps its
+    /// state, so frames for another emoji must not show while this one loads.
+    @State private var loadedKey: String?
 
     var body: some View {
         let pixelSize = Self.pixelSize(for: dimension, scale: displayScale)
-        let frames = loadedFrames ?? CustomEmojiFrames.cached(source, pixelSize: pixelSize)
+        let key = "\(pixelSize) \(source)"
+        let frames = (loadedKey == key ? loadedFrames : nil) ?? CustomEmojiFrames.cached(source, pixelSize: pixelSize)
         Group {
             if let frames {
                 if frames.isAnimated, !reduceMotion {
@@ -29,8 +33,9 @@ struct CustomEmojiImage: View {
             }
         }
         .frame(width: dimension, height: dimension)
-        .task(id: "\(pixelSize) \(source)") {
+        .task(id: key) {
             loadedFrames = await CustomEmojiFrames.load(source, pixelSize: pixelSize)
+            loadedKey = key
         }
         .accessibilityHidden(true)
     }
