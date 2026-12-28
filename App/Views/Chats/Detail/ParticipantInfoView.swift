@@ -10,6 +10,11 @@ struct ParticipantInfoView: View {
     /// The existing DM with this person, once the local lookup finds it.
     @State private var directChat: Chat?
     @State private var lookupError: String?
+    /// Whether the DM lookup has finished, found or not.
+    @State private var hasLookedUp = false
+    /// Message was tapped before the lookup finished; the chat opens, or the
+    /// error shows, once it does.
+    @State private var opensAfterLookup = false
     @State private var messageError: String?
     @State private var model = ChatInfoModel()
     /// The member event's profile, when `participant` came without a photo,
@@ -77,6 +82,10 @@ struct ParticipantInfoView: View {
     }
 
     private func openDirectChat() {
+        guard hasLookedUp else {
+            opensAfterLookup = true
+            return
+        }
         if let directChat {
             onOpenChat(directChat)
         } else {
@@ -92,15 +101,22 @@ struct ParticipantInfoView: View {
     }
 
     private func lookUpDirectChat() async {
+        hasLookedUp = false
         let session = chatStore.session
         do {
             let chat = try await APIClient.findDirectChat(participantID: participant.id, sourceChatID: sourceChat.id)
             guard !Task.isCancelled, chatStore.session == session else { return }
             directChat = chat
         } catch {
-            guard !Task.isCancelled, chatStore.session == session,
-                  !chatStore.isCancellationLikeError(error) else { return }
-            lookupError = error.localizedDescription
+            guard !Task.isCancelled, chatStore.session == session else { return }
+            if !chatStore.isCancellationLikeError(error) {
+                lookupError = error.localizedDescription
+            }
+        }
+        hasLookedUp = true
+        if opensAfterLookup {
+            opensAfterLookup = false
+            openDirectChat()
         }
     }
 
