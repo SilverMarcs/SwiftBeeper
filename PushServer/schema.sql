@@ -15,6 +15,5 @@ CREATE TABLE IF NOT EXISTS notification_deliveries (
   claimed_until INTEGER NOT NULL,
   sent INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (device_id, room_id, event_id)
-);
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS notification_deliveries_expiry ON notification_deliveries (claimed_until);
-CREATE INDEX IF NOT EXISTS notification_deliveries_claim ON notification_deliveries (claim);

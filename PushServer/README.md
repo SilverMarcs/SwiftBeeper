@@ -5,24 +5,6 @@ holds device registrations and one day of delivery IDs for retry and cross-devic
 seen-message suppression. A daily cron prunes delivery IDs. The Worker keeps no
 room preferences, messages, Matrix sessions or encryption keys.
 
-## Upgrading from server-side filtering
-
-Enable Notification (NSE) Filtering and the Relay App Group for
-`com.SilverMarcs.Relay.NotificationService`. Refresh signing profiles, including
-the Developer ID profile in `RELAY_NOTIFICATION_PROFILE`. Verify the signed
-extension on iOS and macOS.
-
-Upgrade and open Relay on every installation and deploy the matching Worker
-in the same rollout. Opening the new app registers that device for ID-only
-callbacks. Push rules are shared across devices. Older clients can reinstall
-legacy rules or depend on the old preference endpoint and exception flags.
-Until the old Worker is replaced, its stored blocks can hide eligible alerts.
-On each device, check a muted message, a personal mention, a followed Slack
-thread and a message seen on the other device. Check that quiet replies leave
-unread counts and chat order unchanged.
-After verifying delivery and the rollback window, remove the unused D1 table
-with `DROP TABLE IF EXISTS notification_blocks`. Fresh databases omit it.
-
 The current Worker is at <https://relay-push.zabirraihan.workers.dev>.
 Cloudflare holds the Worker secrets. The private registration configuration
 lives outside this repo.
@@ -57,6 +39,10 @@ the environment a new device tries first. Development-signed builds get sandbox
 tokens and Developer ID builds production ones; the Worker tries the other
 environment when APNs rejects a token, then remembers per device which one
 accepted it. A token both reject, or one for another bundle ID, is removed.
+
+An existing deployment runs each file in `migrations/` once, oldest first, with
+`npx wrangler d1 execute relay-push-devices --remote --file <file>`. Fresh
+databases already match `schema.sql`.
 
 The deploy command prints your public HTTPS Worker URL. `/health` returns
 `{"ok":true}`; it is a liveness check, not a credential or delivery check.
