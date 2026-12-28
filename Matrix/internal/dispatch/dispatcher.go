@@ -27,12 +27,11 @@ type Dispatcher struct {
 	// The accounts parsed from the last bridge state read.
 	accountsCache accountsCache
 	// The profile the server last gave for the signed-in user.
-	ownProfile   atomic.Pointer[wire.User]
-	threads      threadFollows
-	searchIndex  messageSearchIndex
-	linkPreviews linkPreviewCache
-	bookmarks    bookmarkState
-	customEmoji  customEmojiCache
+	ownProfile  atomic.Pointer[wire.User]
+	threads     threadFollows
+	searchIndex messageSearchIndex
+	bookmarks   bookmarkState
+	customEmoji customEmojiCache
 }
 
 func New(rt *gomuksruntime.Runtime) *Dispatcher {
@@ -126,8 +125,6 @@ func (s *Dispatcher) Execute(ctx context.Context, action string, input json.RawM
 		return s.loadThreadHistory(ctx, input)
 	case "resolve-media":
 		return s.resolveMedia(ctx, input)
-	case "get-link-preview":
-		return s.getLinkPreview(ctx, input)
 	case "send-message":
 		return s.sendMessage(ctx, input, false)
 	case "clear-media-cache":

@@ -72,7 +72,7 @@ enum TimelineLabFixture: String, CaseIterable, Identifiable {
             attachments: isPhoto ? [photo(index: index)] : nil, isUnread: false, reactions: nil, linkedMessageID: nil,
             isDeleted: nil, transactionID: nil, threadRootID: nil, isThreadBroadcast: nil,
             thread: nil, isForwarded: nil, isNotice: nil, deliveryStatus: nil,
-            deliveryError: nil, linkPreview: nil, linkPreviewURL: nil
+            deliveryError: nil
         )
     }
 
