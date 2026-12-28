@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS devices (
   environment TEXT
 );
 
--- Successful deliveries and short in-flight leases, shared by both send paths.
+-- Successful deliveries and short in-flight leases.
 CREATE TABLE IF NOT EXISTS notification_deliveries (
   device_id TEXT NOT NULL,
   room_id TEXT NOT NULL,

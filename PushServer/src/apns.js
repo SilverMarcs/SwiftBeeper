@@ -28,10 +28,10 @@ async function providerToken(env) {
 }
 
 // The alert the app's notification service extension replaces with a preview.
-export function notification(title, body, chatID = "", messageID = "", isMention = false) {
+export function notification(chatID, messageID) {
   return {
-    aps: { alert: { title, body }, sound: "default", badge: 1, "mutable-content": 1, "thread-id": chatID },
-    chatID, messageID, ...(isMention ? { isMention } : {}),
+    aps: { alert: { title: "Relay", body: "New message" }, sound: "default", badge: 1, "mutable-content": 1, "thread-id": chatID },
+    chatID, messageID,
   };
 }
 
@@ -43,11 +43,9 @@ export async function pruneDeliveries(env) {
     .bind(Date.now() - 86400000).run();
 }
 
-// Both Matrix callbacks and trusted direct sends use the same event identity.
-// A mention changes eligibility, never creates a second notification. Keep a
-// short lease while sending so concurrent callbacks cannot both send it.
+// Each device gets an event at most once, however often Matrix retries it.
+// Keep a short lease while sending so concurrent callbacks cannot both send it.
 export async function deliver(env, device, payload) {
-  if (!payload.chatID || !payload.messageID) return send(env, device, payload);
   const now = Date.now();
   const claim = crypto.randomUUID();
   const acquired = await env.DEVICES.prepare(`
