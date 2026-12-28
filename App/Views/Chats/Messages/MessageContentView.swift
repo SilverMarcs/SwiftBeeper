@@ -41,7 +41,7 @@ struct MessageContentView: View {
                 }
 
                 if let visibleText = message.visibleText {
-                    MessageTextWithLinkPreview(message: message, text: message.formattedText ?? visibleText, isOutgoing: isOutgoing)
+                    MessageTextView(text: message.formattedText ?? visibleText, isOutgoing: isOutgoing, expansionID: message.id, isRoomMention: message.isRoomMention == true)
                         .messageBubbleChrome(isOutgoing: isOutgoing)
                         .sendEffect(forConfirmed: isOutgoing ? message.id : nil)
                         // Media takes over the typing bubble when present; its
