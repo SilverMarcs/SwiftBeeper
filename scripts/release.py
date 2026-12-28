@@ -232,9 +232,11 @@ def prepare(version, output, *, build=None, ci=False, previous_feed=None):
             continue
         if "Mach-O" in subprocess.check_output(["file", "-b", str(path)], text=True):
             architectures = subprocess.check_output(["lipo", "-archs", str(path)], text=True).split()
-            # Relay runs only on Apple silicon. Sparkle's prebuilt binaries stay universal.
             assert "arm64" in architectures, path
-            if "Sparkle.framework" not in path.parts:
+            # Relay's own executables and core are arm64-only. Prebuilt
+            # frameworks such as Sparkle and the Opus/Ogg codecs stay universal.
+            if "Sparkle.framework" not in path.parts and (
+                    path.parent.name == "MacOS" or "RelayCore.framework" in path.parts):
                 assert architectures == ["arm64"], path
             binaries.append(str(path.relative_to(app)))
     assert not list(app.rglob("gomuks.db"))
