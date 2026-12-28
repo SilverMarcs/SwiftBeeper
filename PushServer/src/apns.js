@@ -64,17 +64,21 @@ export async function deliver(env, device, payload) {
     // acknowledged. A successful earlier delivery is already complete.
     return existing?.sent === 1 ? "sent" : "failed";
   }
+  // The row is found by its primary key; the claim check leaves a lease that
+  // a later attempt took over untouched.
+  const lease = [device.id, payload.chatID, payload.messageID, claim];
+  const whereLease = "WHERE device_id = ? AND room_id = ? AND event_id = ? AND claim = ?";
+  const release = () => env.DEVICES.prepare(`DELETE FROM notification_deliveries ${whereLease}`).bind(...lease).run();
   try {
     const result = await send(env, device, payload);
     if (result === "sent") {
-      await env.DEVICES.prepare("UPDATE notification_deliveries SET sent = 1 WHERE claim = ?")
-        .bind(claim).run();
+      await env.DEVICES.prepare(`UPDATE notification_deliveries SET sent = 1 ${whereLease}`).bind(...lease).run();
     } else {
-      await env.DEVICES.prepare("DELETE FROM notification_deliveries WHERE claim = ?").bind(claim).run();
+      await release();
     }
     return result;
   } catch (error) {
-    await env.DEVICES.prepare("DELETE FROM notification_deliveries WHERE claim = ?").bind(claim).run();
+    await release();
     throw error;
   }
 }
