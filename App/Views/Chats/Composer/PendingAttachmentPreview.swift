@@ -18,6 +18,12 @@ struct PendingAttachmentPreview: View {
                     CachedAsyncImage(url: imageURL, targetSize: MediaBubbleSize.decodePixelSize) {
                         if let image = pending.cachedImage() {
                             image.resizable()
+                        } else {
+                            // Shown for the moment the photo is still decoding.
+                            Image(systemName: "photo")
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 80, height: 80)
                         }
                     }
                     .aspectRatio(contentMode: .fill)
