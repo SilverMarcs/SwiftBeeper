@@ -6,9 +6,10 @@ import Foundation
 /// sender's avatar and the group name, by donating a message intent.
 enum CommunicationNotification {
     nonisolated static func content(from content: UNNotificationContent,
-                                    preview: NotificationPreview) async -> UNNotificationContent {
+                                    preview: NotificationPreview, discordServer: String?) async -> UNNotificationContent {
         guard let conversationID = content.userInfo["chatID"] as? String else { return content }
-        let avatar = preview.avatar.flatMap(INImage.init(imageData:))
+        let photo = preview.avatar ?? (preview.isGroup ? discordServer.flatMap(DiscordMonogram.png) : nil)
+        let avatar = photo.flatMap(INImage.init(imageData:))
         let groupImage = preview.isGroup ? avatar ?? NotificationAppIcon.image() : nil
         // Incomplete group metadata must fall back to the prepared group title
         // and Relay icon, rather than donating an apparent direct message.

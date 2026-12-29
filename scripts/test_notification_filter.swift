@@ -10,14 +10,24 @@ struct NotificationFilterTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
         let filter = NotificationFilter(directory: directory)
+        try Data(#"{"old":"mxc://test/slack"}"#.utf8).write(to: directory.appending(path: "notifications-icons.json"))
+        precondition(filter.artwork(for: "old")?.icon == "mxc://test/slack")
         let now = Int64(Date.now.timeIntervalSince1970 * 1000)
         let rooms = ["archived": -1, "muted": now + 60_000, "expired": now - 1]
         try filter.saveRooms(JSONSerialization.data(withJSONObject: [
-            "rooms": rooms, "workspaceIcons": ["a": "mxc://test/A", "b": "mxc://test/B"]
+            "rooms": rooms, "artwork": [
+                "a": ["icon": "mxc://test/A"],
+                "b": ["discordServer": "orbit-club"]
+            ]
         ]))
-        precondition(filter.workspaceIcon(for: "a") == "mxc://test/A")
-        precondition(filter.workspaceIcon(for: "b") == "mxc://test/B")
-        precondition(filter.workspaceIcon(for: "open") == nil)
+        precondition(filter.artwork(for: "a")?.icon == "mxc://test/A")
+        precondition(filter.artwork(for: "b")?.discordServer == "orbit-club")
+        precondition(filter.artwork(for: "open") == nil)
+
+        precondition(DiscordMonogram.initials("orbit-club") == "OC")
+        precondition(DiscordMonogram.initials("  North Star Team") == "NS")
+        precondition(DiscordMonogram.initials("Café") == "C")
+        precondition(DiscordMonogram.png("orbit-club") != nil)
 
         let json = #"{"preview":{"title":"Sender","body":"Text","senderID":"@a","senderName":"A","isGroup":false},"mentionsMe":true}"#
         let mention = try JSONDecoder().decode(NotificationDecision.self, from: Data(json.utf8))
@@ -64,13 +74,13 @@ struct NotificationFilterTests {
         try filter.saveSeen(["event": now - 1])
         try check("open", suppressed: false)
         try check("open", suppressed: true) { try filter.saveRooms(Data(#"{"rooms":{"open":-1}}"#.utf8)) }
-        precondition(filter.workspaceIcon(for: "a") == nil)
+        precondition(filter.artwork(for: "a") == nil)
         filter.clear()
         try check("open", suppressed: false)
         // An unwritable logo cache must not interrupt push registration or mute updates.
         try FileManager.default.createDirectory(at: directory.appending(path: "notifications-icons.json"),
                                                 withIntermediateDirectories: false)
-        try filter.saveRooms(Data(#"{"rooms":{"open":-1},"workspaceIcons":{"open":"mxc://test/A"}}"#.utf8))
+        try filter.saveRooms(Data(#"{"rooms":{"open":-1},"artwork":{"open":{"icon":"mxc://test/A"}}}"#.utf8))
         try check("open", suppressed: true)
         print("Notification filter tests passed")
     }

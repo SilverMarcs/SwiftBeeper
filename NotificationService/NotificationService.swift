@@ -28,7 +28,8 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         input["roomBlocked"] = NotificationFilter.shared.blocksRoom(content.userInfo)
-        input["workspaceIcon"] = NotificationFilter.shared.workspaceIcon(for: roomID)
+        let artwork = NotificationFilter.shared.artwork(for: roomID)
+        input["workspaceIcon"] = artwork?.icon
         input["roomID"] = roomID
         input["eventID"] = eventID
         input["cacheDirectory"] = URL.cachesDirectory.path
@@ -58,7 +59,8 @@ final class NotificationService: UNNotificationServiceExtension {
                 delivery.finish(content: UNNotificationContent())
                 return
             }
-            let updated = await CommunicationNotification.content(from: content, preview: preview)
+            let updated = await CommunicationNotification.content(from: content, preview: preview,
+                                                                  discordServer: artwork?.discordServer)
             logger.info("Communication notification prepared")
             delivery.finish(content: updated)
         }

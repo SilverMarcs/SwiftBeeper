@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 
 	"maunium.net/go/mautrix/id"
 
@@ -138,32 +139,53 @@ func (s *Dispatcher) fillNetworkDetails(ctx context.Context, accounts []wire.Acc
 	return nil
 }
 
-// Each Slack room's bridge publishes the workspace under network, not protocol.
-func (s *Dispatcher) slackWorkspaceIcons(ctx context.Context) (map[id.RoomID]string, error) {
+// A bridge publishes the Slack workspace or Discord server under network.
+// The protocol image identifies Discord itself, regardless of server.
+type notificationArtwork struct {
+	Icon          string `json:"icon,omitempty"`
+	DiscordServer string `json:"discordServer,omitempty"`
+}
+
+func (s *Dispatcher) notificationArtwork(ctx context.Context) (map[id.RoomID]notificationArtwork, error) {
 	cli := s.rt.Client()
 	if cli == nil || cli.Account == nil {
 		return nil, nil
 	}
 	// As in fillNetworkDetails, CROSS JOIN looks up each room's state.
-	rows, err := cli.DB.Query(ctx, `SELECT cs.room_id, json_extract(e.content, '$.network.avatar_url')
+	rows, err := cli.DB.Query(ctx, `SELECT cs.room_id, json_extract(e.content, '$.protocol.id'),
+		       COALESCE(json_extract(e.content, '$.network.avatar_url'), ''),
+		       COALESCE(json_extract(e.content, '$.network.displayname'), ''),
+		       COALESCE(json_extract(e.content, '$.protocol.avatar_url'), '')
 		FROM room r
 		CROSS JOIN current_state cs ON cs.room_id=r.room_id AND cs.event_type='m.bridge'
 		JOIN event e ON e.rowid=cs.event_rowid
-		WHERE json_extract(e.content, '$.protocol.id') IN ('slackgo','slack')
-		  AND json_extract(e.content, '$.network.avatar_url') LIKE 'mxc://%'
+		WHERE json_extract(e.content, '$.protocol.id') IN ('slackgo','slack','discordgo','discord')
+		  AND COALESCE(r.dm_user_id,'')=''
 		ORDER BY e.rowid`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	icons := make(map[id.RoomID]string)
+	artwork := make(map[id.RoomID]notificationArtwork)
 	for rows.Next() {
 		var room id.RoomID
-		var icon string
-		if err := rows.Scan(&room, &icon); err != nil {
+		var protocolID, icon, name, logo string
+		if err := rows.Scan(&room, &protocolID, &icon, &name, &logo); err != nil {
 			return nil, err
 		}
-		icons[room] = icon
+		var art notificationArtwork
+		if strings.HasPrefix(icon, "mxc://") {
+			art.Icon = icon
+		}
+		if networkFromBridgeID(protocolID) == "Discord" {
+			art.DiscordServer = strings.TrimSpace(name)
+			if art.Icon == "" && art.DiscordServer == "" && strings.HasPrefix(logo, "mxc://") {
+				art.Icon = logo
+			}
+		}
+		if art != (notificationArtwork{}) {
+			artwork[room] = art
+		}
 	}
-	return icons, rows.Err()
+	return artwork, rows.Err()
 }

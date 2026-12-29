@@ -171,6 +171,7 @@ func TestWorkspaceAvatar(t *testing.T) {
 	}{
 		{"channel", "", "workspace", false},
 		{"custom", "mxc://test/channel", "channel", false},
+		{"missing photo", "mxc://test/gone", "workspace", false},
 		{"direct", "", "sender", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -188,6 +189,8 @@ func TestWorkspaceAvatar(t *testing.T) {
 					fmt.Fprint(w, `{"displayname":"Jasper","avatar_url":"mxc://test/sender"}`)
 				case strings.Contains(r.URL.Path, "/joined_members"):
 					fmt.Fprint(w, `{"joined":{"@other:test":{"display_name":"Other"}}}`)
+				case strings.HasSuffix(r.URL.Path, "/gone"):
+					http.NotFound(w, r)
 				case strings.Contains(r.URL.Path, "/thumbnail/"):
 					fmt.Fprint(w, "\x89PNG\r\n\x1a\n"+path.Base(r.URL.Path))
 				default:

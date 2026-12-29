@@ -279,7 +279,7 @@ func (s *Dispatcher) clearLowPriority(ctx context.Context, roomID id.RoomID) err
 	return err
 }
 
-// PushPreferences shares room mute expiries (Unix milliseconds) and Slack workspace icons.
+// PushPreferences shares room mute expiries (Unix milliseconds) and channel artwork.
 // Archived and Low Priority rooms stay blocked until removed from Archive.
 func (s *Dispatcher) PushPreferences(ctx context.Context) (any, error) {
 	states, err := s.loadRoomAccountDataStates(ctx)
@@ -295,6 +295,6 @@ func (s *Dispatcher) PushPreferences(ctx context.Context) (any, error) {
 		}
 	}
 	// A missing logo must never stop mute changes from reaching the extension.
-	icons, _ := s.slackWorkspaceIcons(ctx)
-	return map[string]any{"rooms": rooms, "workspaceIcons": icons}, nil
+	artwork, _ := s.notificationArtwork(ctx)
+	return map[string]any{"rooms": rooms, "artwork": artwork}, nil
 }

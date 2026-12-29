@@ -197,16 +197,9 @@ func Fetch(ctx context.Context, req Request) (*Decision, error) {
 	if name != "" {
 		title = name
 	}
-	avatarURL := id.ContentURIString(profile.AvatarURL.String())
-	if isGroup {
-		// Never label a sender's portrait as the group's picture.
-		avatarURL = roomAvatar.URL
-		if avatarURL == "" {
-			avatarURL = req.WorkspaceIcon
-		}
-	} else if roomAvatar.URL != "" {
-		// A direct room can have a contact-specific photo.
-		avatarURL = roomAvatar.URL
+	avatarURL := roomAvatar.URL
+	if !isGroup && avatarURL == "" {
+		avatarURL = id.ContentURIString(profile.AvatarURL.String())
 	}
 	preview := &Preview{Title: truncate(title, 120), Body: truncate(body, 500),
 		SenderID: evt.Sender.String(), SenderName: truncate(sender, 120), IsGroup: isGroup,
@@ -215,7 +208,13 @@ func Fetch(ctx context.Context, req Request) (*Decision, error) {
 	extras.Add(1)
 	go func() {
 		defer extras.Done()
-		preview.Avatar = fetchAvatar(ctx, cli, store, avatarURL)
+		// Share one deadline across the channel photo and its fallback.
+		avatarCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		preview.Avatar = fetchAvatar(avatarCtx, cli, store, avatarURL)
+		if isGroup && preview.Avatar == nil && req.WorkspaceIcon != "" && req.WorkspaceIcon != avatarURL {
+			preview.Avatar = fetchAvatar(avatarCtx, cli, store, req.WorkspaceIcon)
+		}
 	}()
 	if isGroup && recipients == nil {
 		extras.Add(1)

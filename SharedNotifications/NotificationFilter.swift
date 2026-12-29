@@ -18,21 +18,31 @@ nonisolated struct NotificationFilter: Sendable {
         return directory.appending(path: "\(prefix)-\(name).json")
     }
 
+    struct Artwork: Codable, Sendable {
+        let icon: String?
+        let discordServer: String?
+    }
+
     func saveRooms(_ preferences: Data) throws {
         struct Preferences: Decodable {
             let rooms: [String: Int64]
-            let workspaceIcons: [String: String]?
+            let artwork: [String: Artwork]?
         }
         let snapshot = try JSONDecoder().decode(Preferences.self, from: preferences)
         try JSONEncoder().encode(snapshot.rooms).write(to: file("rooms"), options: .atomic)
         // Optional artwork must not block push registration.
-        try? JSONEncoder().encode(snapshot.workspaceIcons ?? [:]).write(to: file("icons"), options: .atomic)
+        try? JSONEncoder().encode(snapshot.artwork ?? [:]).write(to: file("icons"), options: .atomic)
     }
 
-    func workspaceIcon(for roomID: String) -> String? {
-        guard let data = try? Data(contentsOf: file("icons")),
-              let icons = try? JSONDecoder().decode([String: String].self, from: data) else { return nil }
-        return icons[roomID]
+    func artwork(for roomID: String) -> Artwork? {
+        guard let data = try? Data(contentsOf: file("icons")) else { return nil }
+        let decoder = JSONDecoder()
+        if let artwork = try? decoder.decode([String: Artwork].self, from: data) {
+            return artwork[roomID]
+        }
+        // A push can arrive after an update, before the app refreshes its Slack icons.
+        guard let icon = try? decoder.decode([String: String].self, from: data)[roomID] else { return nil }
+        return Artwork(icon: icon, discordServer: nil)
     }
 
     func saveSeen(_ expiries: [String: Int64]) throws {

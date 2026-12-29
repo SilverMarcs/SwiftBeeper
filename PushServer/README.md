@@ -201,7 +201,7 @@ on macOS using a temporary output directory.
 out=$(mktemp -d)
 xcslot run -- swiftc -target arm64-apple-macos26.2 \
   SharedNotifications/{NotificationFilter,KeychainItem}.swift \
-  NotificationService/{NotificationDelivery,NotificationPreview}.swift \
+  NotificationService/{DiscordMonogram,NotificationDelivery,NotificationPreview}.swift \
   scripts/test_notification_filter.swift -o "$out/filter-tests" && "$out/filter-tests"
 rm -f "$out/filter-tests"
 rmdir "$out"

@@ -97,11 +97,9 @@ func fetchAvatar(ctx context.Context, cli *mautrix.Client, store cache, uri id.C
 	if data := store.read("avatars", string(uri), 0); data != nil {
 		return data
 	}
-	avatarCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
 	// Authenticated Matrix media stays on the homeserver. A small thumbnail
 	// bounds both the extension's memory use and its image-decoding work.
-	resp, err := cli.DownloadThumbnail(avatarCtx, parsed, 128, 128,
+	resp, err := cli.DownloadThumbnail(ctx, parsed, 128, 128,
 		mautrix.DownloadThumbnailExtra{Method: "scale"})
 	if err != nil {
 		return nil
