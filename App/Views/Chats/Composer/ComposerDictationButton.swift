@@ -2,9 +2,10 @@ import SwiftUI
 
 struct ComposerDictationButton: View {
     let composer: Composer
-    /// The waveform's scale, which the iOS composer bar enlarges to match the
-    /// toolbar buttons it replaced.
-    var symbolScale: Image.Scale = .small
+    #if os(iOS)
+    let isExpanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #endif
     @ScaledMetric(relativeTo: .body) private var symbolSize = 20
     @Environment(DictationSettings.self) private var settings
     @Environment(InputManager.self) private var input
@@ -37,16 +38,28 @@ struct ComposerDictationButton: View {
                                     .controlSize(.mini)
                                     #endif
                             } else {
+                                #if os(iOS)
+                                Image(systemName: isRecording ? "mic.fill" : "mic")
+                                    .font(.body.weight(.medium))
+                                    .imageScale(.large)
+                                    .symbolEffect(.pulse, isActive: isRecording && !reduceMotion)
+                                    // Scale with the keyboard animation without changing layout.
+                                    .scaleEffect(isExpanded ? 1 : 18.0 / 23)
+                                #else
                                 Label(isRecording ? "Finish Dictation" : "Dictate", systemImage: "waveform")
                                     .labelStyle(.iconOnly)
-                                    .imageScale(symbolScale)
-                                    // The waveform ripples back and forth while it listens; a
-                                    // one-way sweep leaves every bar dim between passes.
+                                    .imageScale(.small)
                                     .symbolEffect(.variableColor.iterative.dimInactiveLayers.reversing, options: .repeat(.continuous), isActive: isRecording)
+                                #endif
                             }
                         }
+                        #if os(iOS)
+                        .frame(width: symbolSize, height: symbolSize)
+                        #endif
                     }
+                    #if os(macOS)
                     .frame(width: symbolSize)
+                    #endif
                 .foregroundStyle(isRecording ? Color.accentColor : .secondary)
                 #if os(macOS)
                 .frame(width: 36)

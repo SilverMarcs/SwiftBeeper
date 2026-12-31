@@ -31,12 +31,12 @@ struct ComposerBarLayout: Layout {
     /// How far above Send's centre dictation sits once stacked.
     private static let stackedDictationOffset: CGFloat = 44
     /// The lowest dictation's centre may sit in the field once stacked, so
-    /// the waveform stays clear of the field's rounded top corner.
+    /// the microphone stays clear of the field's rounded top corner.
     private static let stackedDictationTopInset: CGFloat = 22
 
     /// Whether a field `editorHeight` tall has room for dictation above Send
     /// rather than sharing its slot. Two lines of body text leave only a few
-    /// points between the waveform and Send, so this starts at three.
+    /// points between the microphone and Send, so this starts at three.
     static func stacksDictation(editorHeight: CGFloat) -> Bool {
         editorHeight >= rowHeight + 36
     }

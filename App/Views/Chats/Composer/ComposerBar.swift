@@ -111,7 +111,7 @@ struct ComposerBar: View {
                     .composerBarPart(.editor)
 
                     if dictationSettings.isEnabled {
-                        ComposerDictationButton(composer: composer, symbolScale: .large)
+                        ComposerDictationButton(composer: composer, isExpanded: isEditing)
                             .buttonStyle(.plain)
                             .opacity(showsDictation ? 1 : 0)
                             .scaleEffect(showsDictation ? 1 : 0.5)
