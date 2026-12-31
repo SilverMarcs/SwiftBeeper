@@ -49,7 +49,9 @@ final class NotificationService: UNNotificationServiceExtension {
                 delivery.finish(content: UNNotificationContent())
                 return
             }
-            guard let decision, let content = delivery.prepare(decision), let preview = decision.preview else {
+            guard let decision,
+                  let content = delivery.prepare(decision, workspace: artwork?.discordServer ?? artwork?.slackWorkspace),
+                  let preview = decision.preview else {
                 logger.error("Notification preview unavailable or request already completed")
                 delivery.finish()
                 return

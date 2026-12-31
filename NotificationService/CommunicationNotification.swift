@@ -46,8 +46,8 @@ enum CommunicationNotification {
         do {
             try await interaction.donate()
             guard let updated = try content.updating(from: intent).mutableCopy() as? UNMutableNotificationContent else { return content }
-            // Keep Relay's title / sender / body layout over the intent's.
-            updated.title = preview.title
+            // Keep the prepared header, including the reactor and channel.
+            updated.title = content.title
             updated.subtitle = content.subtitle
             updated.body = preview.body
             updated.threadIdentifier = conversationID

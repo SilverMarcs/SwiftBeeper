@@ -152,6 +152,14 @@ The cache is scoped to the homeserver, account and device. It contains no
 message bodies, recovery key or decrypted session keys. A normal message
 with a warm cache needs only the event request.
 
+For reactions, the extension fetches the target to verify that it belongs
+to the signed-in user in the same room. It quotes the message or media
+summary, allowing up to two seconds for backup decryption. If the verified
+target is unreadable, redacted or marked as edited, the alert says “your
+message” instead. Tapping opens the target, while seen checks still use
+the reaction ID. Group reactions prefer the person's room name and photo
+and include the Discord server or Slack workspace when available.
+
 Open Relay once after installation or login to enable previews. Keychain access
 is available after the device's first unlock following a restart. If the key
 has not reached Beeper's backup yet, the device is offline, or the extension

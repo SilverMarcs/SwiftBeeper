@@ -27,7 +27,19 @@ struct NotificationPreview: Decodable, Sendable {
     let recipients: [Participant]?
     let targetEventID: String?
 
+    // Keep the room name separate for the messaging intent. A reaction uses
+    // one heading so the original message has room on the lock screen.
+    func notificationTitle(workspace: String?) -> String {
+        guard targetEventID != nil, isGroup else { return title }
+        var context = title
+        if let workspace, !workspace.isEmpty, workspace != context {
+            context += ", " + workspace
+        }
+        return "\(senderName) (\(context))"
+    }
+
     func subtitle(isMention: Bool) -> String {
+        if targetEventID != nil { return "" }
         if isMention {
             return isGroup ? String(localized: "\(senderName) mentioned you") : String(localized: "Mentioned you")
         }

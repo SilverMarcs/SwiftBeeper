@@ -23,7 +23,7 @@ final class NotificationDelivery: Sendable {
     }
 
     /// Save decrypted text before the optional Siri donation can time out.
-    func prepare(_ decision: NotificationDecision) -> UNNotificationContent? {
+    func prepare(_ decision: NotificationDecision, workspace: String? = nil) -> UNNotificationContent? {
         state.withLock { value in
             guard let content = value.content else { return nil }
             let isMention = decision.mentionsMe == true || content.userInfo["isMention"] as? Bool == true
@@ -33,7 +33,7 @@ final class NotificationDelivery: Sendable {
                 content.userInfo["threadRootID"] = threadRootID
             }
             if let preview = decision.preview {
-                content.title = preview.title
+                content.title = preview.notificationTitle(workspace: workspace)
                 content.subtitle = preview.subtitle(isMention: isMention)
                 content.body = preview.body
                 if let targetEventID = preview.targetEventID {

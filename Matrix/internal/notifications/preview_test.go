@@ -40,16 +40,45 @@ func TestNotificationFiltering(t *testing.T) {
 	}
 }
 
+func TestBridgedAuthorPrefix(t *testing.T) {
+	content := []byte(`{"msgtype":"m.text","body":"Alice: hello","com.beeper.per_message_profile":{"displayname":"Alice","has_fallback":true}}`)
+	for quoted, want := range map[bool]string{false: "Alice: hello", true: "hello"} {
+		if got, err := messageBody("m.room.message", content, quoted); err != nil || got != want {
+			t.Errorf("quoted=%t: got %q, %v, want %q", quoted, got, err, want)
+		}
+	}
+}
+
 func TestReactionNotification(t *testing.T) {
 	req := Request{Credentials: Credentials{UserID: "@me:test"}, RoomID: "!room:test"}
-	for _, author := range []string{"@me:test", "@someone:test", ""} {
-		t.Run(author, func(t *testing.T) {
+	const fallback = "Reacted 👍 to your message"
+	for _, tc := range []struct {
+		name, original, want string
+	}{
+		{"text", `"type":"m.room.message","content":{"msgtype":"m.text","body":"**Good**\nidea!"}`, "Reacted 👍 to “Good idea!”"},
+		{"reply", `"type":"m.room.message","content":{"msgtype":"m.text","body":"> <@other:test> hidden\n\nYes","format":"org.matrix.custom.html","formatted_body":"<mx-reply>hidden</mx-reply>Yes","m.relates_to":{"m.in_reply_to":{"event_id":"$older"}}}`, "Reacted 👍 to “Yes”"},
+		{"photo", `"type":"m.room.message","content":{"msgtype":"m.image","body":"IMG_1045.jpg"}`, "Reacted 👍 to “📷 Photo”"},
+		{"video", `"type":"m.room.message","content":{"msgtype":"m.video","body":"The beach","filename":"vid.mp4"}`, "Reacted 👍 to “🎥 The beach”"},
+		{"sticker", `"type":"m.sticker","content":{"body":"🥳"}`, "Reacted 👍 to “🥳 Sticker”"},
+		{"poll", `"type":"m.poll.start","content":{"m.poll":{"question":{"m.text":"When?"},"answers":[{"m.id":"a","m.text":"Now"}]}}`, "Reacted 👍 to “📊 When?”"},
+		{"empty", `"type":"m.room.message","content":{}`, fallback},
+		{"redacted", `"type":"m.room.message","unsigned":{"redacted_because":{}},"content":{"body":"secret"}`, fallback},
+		{"edited", `"type":"m.room.message","unsigned":{"m.relations":{"m.replace":{"event_id":"$edit"}}},"content":{"body":"old"}`, fallback},
+		{"wrong room", `"type":"m.room.message","room_id":"!other:test","content":{"body":"secret"}`, ""},
+		{"other author", `"type":"m.room.message","content":{"body":"secret"}`, ""},
+		{"offline", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if author == "" {
+				if tc.original == "" {
 					http.Error(w, "offline", http.StatusBadGateway)
 					return
 				}
-				fmt.Fprintf(w, `{"type":"m.room.message","sender":%q,"event_id":"$original","content":{}}`, author)
+				author := req.UserID
+				if tc.name == "other author" {
+					author = "@someone:test"
+				}
+				fmt.Fprintf(w, `{"event_id":"$original","sender":%q,%s}`, author, tc.original)
 			}))
 			defer server.Close()
 			cli, err := mautrix.NewClient(server.URL, req.UserID, "test")
@@ -57,20 +86,18 @@ func TestReactionNotification(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := []byte(`{"m.relates_to":{"rel_type":"m.annotation","event_id":"$original","key":"👍"}}`)
-			_, target, err := notificationBody(context.Background(), cli, req, "@other:test", "m.reaction", body)
-			switch author {
-			case "@me:test":
-				if err != nil || target != "$original" {
-					t.Fatalf("expected reaction preview, got %s %v", target, err)
-				}
-			case "@someone:test":
-				if !errors.Is(err, ErrSuppressed) {
-					t.Fatalf("expected suppression, got %v", err)
-				}
-			default:
+			got, target, err := notificationBody(context.Background(), cli, req, "@other:test", "m.reaction", body)
+			switch {
+			case tc.original == "":
 				if err == nil || errors.Is(err, ErrSuppressed) {
 					t.Fatalf("expected fallback, got %v", err)
 				}
+			case tc.want == "":
+				if !errors.Is(err, ErrSuppressed) {
+					t.Fatalf("expected suppression, got %v", err)
+				}
+			case err != nil || target != "$original" || got != tc.want:
+				t.Fatalf("got %q %s %v, want %q", got, target, err, tc.want)
 			}
 		})
 	}
@@ -166,21 +193,30 @@ func TestEditSuppressedBeforePreview(t *testing.T) {
 
 func TestWorkspaceAvatar(t *testing.T) {
 	for _, tc := range []struct {
-		name, roomAvatar, want string
-		direct                 bool
+		name, roomName, roomAvatar, want string
+		direct, reaction                 bool
 	}{
-		{"channel", "", "workspace", false},
-		{"custom", "mxc://test/channel", "channel", false},
-		{"missing photo", "mxc://test/gone", "workspace", false},
-		{"direct", "", "sender", true},
+		{"channel", "#bugs", "", "workspace", false, false},
+		{"custom", "#bugs", "mxc://test/channel", "channel", false, false},
+		{"missing photo", "#bugs", "mxc://test/gone", "workspace", false, false},
+		{"direct", "#bugs", "", "sender", true, false},
+		{"reaction with missing portrait", "#bugs", "mxc://test/channel", "channel", false, true},
+		{"reaction with workspace fallback", "#bugs", "", "workspace", false, true},
+		{"unnamed group reaction", "", "mxc://test/group", "group", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
+				case strings.HasSuffix(r.URL.Path, "/event/$original"):
+					fmt.Fprint(w, `{"event_id":"$original","sender":"@me:test","type":"m.room.message","content":{"msgtype":"m.text","body":"hello"}}`)
+				case tc.reaction && strings.HasSuffix(r.URL.Path, "/event/$msg"):
+					fmt.Fprint(w, `{"event_id":"$msg","sender":"@slackgo_user:test","type":"m.reaction","content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$original","key":"👍"}}}`)
 				case strings.Contains(r.URL.Path, "/event/"):
 					fmt.Fprint(w, `{"event_id":"$msg","sender":"@slackgo_user:test","type":"m.room.message","content":{"msgtype":"m.text","body":"hello"}}`)
 				case strings.Contains(r.URL.Path, "/m.room.name"):
-					fmt.Fprint(w, `{"name":"#bugs"}`)
+					fmt.Fprintf(w, `{"name":%q}`, tc.roomName)
+				case strings.HasSuffix(r.URL.Path, "/m.room.member/@slackgo_user:test"):
+					fmt.Fprint(w, `{"displayname":"Jasper","avatar_url":"mxc://test/gone"}`)
 				case strings.Contains(r.URL.Path, "/m.room.member"):
 					fmt.Fprintf(w, `{"is_direct":%t}`, tc.direct)
 				case strings.Contains(r.URL.Path, "/m.room.avatar"):
@@ -210,6 +246,9 @@ func TestWorkspaceAvatar(t *testing.T) {
 			}
 			if string(d.Preview.Avatar) != "\x89PNG\r\n\x1a\n"+tc.want {
 				t.Errorf("unexpected avatar %q", d.Preview.Avatar)
+			}
+			if tc.roomName == "" && (!d.Preview.IsGroup || d.Preview.Title != "Other") {
+				t.Errorf("unexpected unnamed group title %q", d.Preview.Title)
 			}
 		})
 	}

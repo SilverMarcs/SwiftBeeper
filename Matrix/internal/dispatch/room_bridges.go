@@ -142,8 +142,9 @@ func (s *Dispatcher) fillNetworkDetails(ctx context.Context, accounts []wire.Acc
 // A bridge publishes the Slack workspace or Discord server under network.
 // The protocol image identifies Discord itself, regardless of server.
 type notificationArtwork struct {
-	Icon          string `json:"icon,omitempty"`
-	DiscordServer string `json:"discordServer,omitempty"`
+	Icon           string `json:"icon,omitempty"`
+	DiscordServer  string `json:"discordServer,omitempty"`
+	SlackWorkspace string `json:"slackWorkspace,omitempty"`
 }
 
 func (s *Dispatcher) notificationArtwork(ctx context.Context) (map[id.RoomID]notificationArtwork, error) {
@@ -182,6 +183,8 @@ func (s *Dispatcher) notificationArtwork(ctx context.Context) (map[id.RoomID]not
 			if art.Icon == "" && art.DiscordServer == "" && strings.HasPrefix(logo, "mxc://") {
 				art.Icon = logo
 			}
+		} else {
+			art.SlackWorkspace = strings.TrimSpace(name)
 		}
 		if art != (notificationArtwork{}) {
 			artwork[room] = art

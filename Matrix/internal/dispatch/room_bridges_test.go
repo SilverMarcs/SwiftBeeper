@@ -29,12 +29,13 @@ func TestNotificationArtwork(t *testing.T) {
 		dmUser               *string
 		want                 notificationArtwork
 	}{
-		{"discordgo", "Orbit Club", "mxc://test/server", nil, notificationArtwork{"mxc://test/server", "Orbit Club"}},
-		{"discord", "orbit-club", "", &empty, notificationArtwork{"", "orbit-club"}},
-		{"discordgo", " ", "", nil, notificationArtwork{"mxc://test/logo", ""}},
+		{"discordgo", "Orbit Club", "mxc://test/server", nil, notificationArtwork{Icon: "mxc://test/server", DiscordServer: "Orbit Club"}},
+		{"discord", "orbit-club", "", &empty, notificationArtwork{DiscordServer: "orbit-club"}},
+		{"discordgo", " ", "", nil, notificationArtwork{Icon: "mxc://test/logo"}},
 		{"discordgo", "", "", &direct, notificationArtwork{}},
-		{"slackgo", "Orbit", "mxc://test/workspace", nil, notificationArtwork{"mxc://test/workspace", ""}},
-		{"slack", "Orbit", "", nil, notificationArtwork{}},
+		{"slackgo", "Orbit", "mxc://test/workspace", nil, notificationArtwork{Icon: "mxc://test/workspace", SlackWorkspace: "Orbit"}},
+		{"slack", " Orbit ", "", nil, notificationArtwork{SlackWorkspace: "Orbit"}},
+		{"slack", "Orbit", "mxc://test/workspace", &direct, notificationArtwork{}},
 		{"whatsapp", "Orbit", "mxc://test/community", nil, notificationArtwork{}},
 	}
 	for i, tc := range cases {

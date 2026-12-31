@@ -141,7 +141,8 @@ func Fetch(ctx context.Context, req Request) (*Decision, error) {
 	var roomName event.RoomNameEventContent
 	var roomAvatar event.RoomAvatarEventContent
 	var ownMembership event.MemberEventContent
-	var profile mautrix.RespUserProfile
+	var sender string
+	var senderAvatar id.ContentURIString
 	var lookups sync.WaitGroup
 	lookups.Add(4)
 	go func() {
@@ -164,19 +165,9 @@ func Fetch(ctx context.Context, req Request) (*Decision, error) {
 	}()
 	go func() {
 		defer lookups.Done()
-		profile = metadata(store, "profiles", evt.Sender.String(), func(out *mautrix.RespUserProfile) error {
-			fetched, err := cli.GetProfile(metadataCtx, evt.Sender)
-			if err == nil && fetched != nil {
-				*out = *fetched
-			}
-			return err
-		})
+		sender, senderAvatar = senderProfile(metadataCtx, cli, store, req.RoomID, evt.Sender, targetEventID != "")
 	}()
 	lookups.Wait()
-	sender := strings.TrimSpace(profile.DisplayName)
-	if sender == "" {
-		sender = evt.Sender.String()
-	}
 	title := sender
 	name := strings.TrimSpace(roomName.Name)
 	isGroup := name != "" && name != sender && !ownMembership.IsDirect
@@ -187,7 +178,11 @@ func Fetch(ctx context.Context, req Request) (*Decision, error) {
 		recipients = fetchRecipients(ctx, cli, store, req.RoomID, req.UserID, evt.Sender)
 		if len(recipients) > 0 {
 			isGroup = true
-			names := []string{sender}
+			var names []string
+			if targetEventID == "" {
+				// A reaction already names its sender before the group.
+				names = append(names, sender)
+			}
 			for _, recipient := range recipients {
 				names = append(names, recipient.Name)
 			}
@@ -199,7 +194,7 @@ func Fetch(ctx context.Context, req Request) (*Decision, error) {
 	}
 	avatarURL := roomAvatar.URL
 	if !isGroup && avatarURL == "" {
-		avatarURL = id.ContentURIString(profile.AvatarURL.String())
+		avatarURL = senderAvatar
 	}
 	preview := &Preview{Title: truncate(title, 120), Body: truncate(body, 500),
 		SenderID: evt.Sender.String(), SenderName: truncate(sender, 120), IsGroup: isGroup,
@@ -208,9 +203,15 @@ func Fetch(ctx context.Context, req Request) (*Decision, error) {
 	extras.Add(1)
 	go func() {
 		defer extras.Done()
-		// Share one deadline across the channel photo and its fallback.
+		// Share one deadline across the reactor, room and workspace photos.
 		avatarCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
+		if isGroup && targetEventID != "" && senderAvatar != avatarURL {
+			preview.Avatar = fetchAvatar(avatarCtx, cli, store, senderAvatar)
+			if preview.Avatar != nil {
+				return
+			}
+		}
 		preview.Avatar = fetchAvatar(avatarCtx, cli, store, avatarURL)
 		if isGroup && preview.Avatar == nil && req.WorkspaceIcon != "" && req.WorkspaceIcon != avatarURL {
 			preview.Avatar = fetchAvatar(avatarCtx, cli, store, req.WorkspaceIcon)
@@ -259,7 +260,7 @@ func notificationBody(ctx context.Context, cli *mautrix.Client, req Request, sen
 		if err := json.Unmarshal(content, &reaction); err != nil {
 			return "", "", err
 		}
-		if sender == req.UserID || reaction.RelatesTo.Type != event.RelAnnotation ||
+		if req.UserID == "" || sender == req.UserID || reaction.RelatesTo.Type != event.RelAnnotation ||
 			reaction.RelatesTo.EventID == "" || strings.TrimSpace(reaction.RelatesTo.Key) == "" {
 			return "", "", ErrSuppressed
 		}
@@ -269,27 +270,70 @@ func notificationBody(ctx context.Context, cli *mautrix.Client, req Request, sen
 		}
 		if target == nil || target.ID != reaction.RelatesTo.EventID || target.Sender != req.UserID ||
 			(target.RoomID != "" && target.RoomID != req.RoomID) ||
-			(target.Type != event.EventMessage && target.Type != event.EventEncrypted && target.Type != event.EventSticker) {
+			(target.Type != event.EventMessage && target.Type != event.EventEncrypted && target.Type != event.EventSticker && !polls.IsStart(target.Type.Type)) {
 			return "", "", ErrSuppressed
 		}
-		return "Reacted " + reactionPreviewKey(reaction.RelatesTo.Key, content) + " to your message", target.ID, nil
+		key := truncate(reactionPreviewKey(reaction.RelatesTo.Key, content), 64)
+		if quote := reactionQuote(ctx, cli, req, target); quote != "" {
+			return "Reacted " + key + " to “" + truncate(quote, 400) + "”", target.ID, nil
+		}
+		return "Reacted " + key + " to your message", target.ID, nil
 	}
+	body, err := messageBody(typ, content, false)
+	if err == nil && strings.TrimSpace(body) == "" {
+		body = "New message"
+	}
+	return body, "", err
+}
+
+// The target was already fetched to verify ownership. Its text is optional:
+// a missing backup must not cost us the reaction or its tap destination.
+func reactionQuote(ctx context.Context, cli *mautrix.Client, req Request, target *event.Event) string {
+	if target.Unsigned.RedactedBecause != nil {
+		return ""
+	}
+	if relations := target.Unsigned.Relations; relations != nil {
+		if _, edited := relations.Raw[event.RelReplace]; edited {
+			return "" // The original may contain text the author removed.
+		}
+	}
+	typ, content := target.Type.Type, target.Content.VeryRaw
+	if typ == event.EventEncrypted.Type {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		var err error
+		typ, content, err = decryptWithBackup(ctx, cli, req, target.Sender, content, newCache(req))
+		if err != nil {
+			return ""
+		}
+	}
+	body, err := messageBody(typ, content, true)
+	if err != nil {
+		return ""
+	}
+	return strings.Join(strings.Fields(body), " ")
+}
+
+func messageBody(typ string, content json.RawMessage, quoted bool) (string, error) {
 	if polls.IsStart(typ) {
-		return polls.Summary(content), "", nil
+		return polls.Summary(content), nil
 	}
 	if typ != event.EventMessage.Type && typ != event.EventSticker.Type {
-		return "", "", ErrSuppressed
+		return "", ErrSuppressed
 	}
 	var message event.MessageEventContent
 	if err := json.Unmarshal(content, &message); err != nil {
-		return "", "", err
+		return "", err
+	}
+	if message.RelatesTo.GetReplaceID() != "" {
+		return "", ErrSuppressed
 	}
 	message.RemoveReplyFallback()
-	body := messageSummary(typ, &message)
-	if strings.TrimSpace(body) == "" {
-		body = "New message"
+	if quoted {
+		// Ordinary alerts may rely on this prefix to identify a bridged author.
+		message.RemovePerMessageProfileFallback()
 	}
-	return body, "", nil
+	return messageSummary(typ, &message), nil
 }
 
 // messageSummary is a message's notification text. Media leads with an emoji

@@ -75,6 +75,10 @@ func TestPreviewCache(t *testing.T) {
 		calls.Add(1)
 		path := r.URL.Path
 		switch {
+		case strings.HasSuffix(path, "/event/$reaction"):
+			fmt.Fprint(w, `{"event_id":"$reaction","sender":"@alice:test","type":"m.reaction","content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$mine","key":"mxc://test/key"},"com.beeper.reaction.shortcode":":nice:"}}`)
+		case strings.HasSuffix(path, "/event/$mine"):
+			fmt.Fprintf(w, `{"event_id":"$mine","sender":"@me:test",%s`, events["$two"][1:])
 		case strings.Contains(path, "/event/"):
 			eventID := path[strings.LastIndex(path, "/")+1:]
 			fmt.Fprintf(w, `{"event_id":%q,"sender":"@alice:test",%s`, eventID, events[eventID][1:])
@@ -88,6 +92,10 @@ func TestPreviewCache(t *testing.T) {
 		case strings.Contains(path, "/state/m.room.avatar"):
 			w.WriteHeader(404)
 			fmt.Fprint(w, `{"errcode":"M_NOT_FOUND","error":"No avatar"}`)
+		case strings.HasSuffix(path, "/state/m.room.member/@alice:test"):
+			fmt.Fprint(w, `{"displayname":"Al","avatar_url":"mxc://test/reactor"}`)
+		case strings.HasSuffix(path, "/thumbnail/test/reactor"):
+			fmt.Fprint(w, "\x89PNG\r\n\x1a\nreactor")
 		case strings.Contains(path, "/state/m.room.member"):
 			fmt.Fprint(w, `{"membership":"join"}`)
 		case strings.Contains(path, "/profile/"):
@@ -166,6 +174,31 @@ func TestPreviewCache(t *testing.T) {
 	check("$three", 3)
 	req.DeviceID = "other"
 	check("$three", 8)
+
+	// The original contains a mention. Only the reaction's own metadata
+	// should affect delivery. A warm preview still verifies ownership.
+	req.EventID = "$reaction"
+	for _, tc := range []struct {
+		backupKey string
+		body      string
+		calls     int32
+	}{
+		{req.BackupKey, "Reacted :nice: to “$two”", 6}, // reaction, original, two backup requests, member, photo
+		{req.BackupKey, "Reacted :nice: to “$two”", 2},
+		{"", "Reacted :nice: to your message", 2},
+	} {
+		req.BackupKey = tc.backupKey
+		calls.Store(0)
+		d, err := Fetch(context.Background(), req)
+		if err != nil || d == nil || d.Preview == nil || d.MentionsMe {
+			t.Fatalf("bad reaction decision: %+v %v", d, err)
+		}
+		p := d.Preview
+		if p.TargetEventID != "$mine" || p.Body != tc.body || p.SenderName != "Al" ||
+			string(p.Avatar) != "\x89PNG\r\n\x1a\nreactor" || calls.Load() != tc.calls {
+			t.Fatalf("bad reaction preview: %+v, requests: %d", p, calls.Load())
+		}
+	}
 	req.CacheDirectory = ""
 	check("$clear", 6)
 }

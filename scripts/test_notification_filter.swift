@@ -16,11 +16,12 @@ struct NotificationFilterTests {
         let rooms = ["archived": -1, "muted": now + 60_000, "expired": now - 1]
         try filter.saveRooms(JSONSerialization.data(withJSONObject: [
             "rooms": rooms, "artwork": [
-                "a": ["icon": "mxc://test/A"],
+                "a": ["icon": "mxc://test/A", "slackWorkspace": "Orbit"],
                 "b": ["discordServer": "orbit-club"]
             ]
         ]))
         precondition(filter.artwork(for: "a")?.icon == "mxc://test/A")
+        precondition(filter.artwork(for: "a")?.slackWorkspace == "Orbit")
         precondition(filter.artwork(for: "b")?.discordServer == "orbit-club")
         precondition(filter.artwork(for: "open") == nil)
 
@@ -33,6 +34,31 @@ struct NotificationFilterTests {
         let mention = try JSONDecoder().decode(NotificationDecision.self, from: Data(json.utf8))
         let thread = try JSONDecoder().decode(NotificationDecision.self, from: Data(#"{"followedThread":true,"threadRootID":"$root"}"#.utf8))
         let missingKey = try JSONDecoder().decode(NotificationDecision.self, from: Data(#"{"mentionsMe":true}"#.utf8))
+
+        let reactionJSON = ##"{"preview":{"title":"#launch","senderName":"Alice","senderID":"@a","isGroup":true,"body":"Reacted ❤️ to “Ready”","targetEventID":"$original"}}"##
+        let reaction = try JSONDecoder().decode(NotificationDecision.self, from: Data(reactionJSON.utf8))
+        let delivery = NotificationDelivery(filter: filter)
+        let content = UNMutableNotificationContent()
+        content.userInfo = ["chatID": "b", "messageID": "$reaction"]
+        delivery.begin(content: content) { result in
+            precondition(result.title == "Alice (#launch, orbit-club)")
+            precondition(result.subtitle.isEmpty && result.body == "Reacted ❤️ to “Ready”")
+            precondition(result.userInfo["messageID"] as? String == "$original")
+            precondition(result.userInfo["originalEventID"] as? String == "$reaction")
+        }
+        _ = delivery.prepare(reaction, workspace: filter.artwork(for: "b")?.discordServer)
+        delivery.finish()
+        precondition(reaction.preview?.notificationTitle(workspace: nil) == "Alice (#launch)")
+        precondition(reaction.preview?.notificationTitle(workspace: "Orbit") == "Alice (#launch, Orbit)")
+        let namedGroupJSON = reactionJSON.replacingOccurrences(of: "#launch", with: "Alice, Bob & Co")
+        let namedGroup = try JSONDecoder().decode(NotificationDecision.self, from: Data(namedGroupJSON.utf8))
+        precondition(namedGroup.preview?.notificationTitle(workspace: nil) == "Alice (Alice, Bob & Co)")
+        let directJSON = reactionJSON.replacingOccurrences(of: "#launch", with: "Alice")
+            .replacingOccurrences(of: #""isGroup":true"#, with: #""isGroup":false"#)
+        let direct = try JSONDecoder().decode(NotificationDecision.self, from: Data(directJSON.utf8))
+        precondition(direct.preview?.notificationTitle(workspace: "Orbit") == "Alice")
+        precondition(direct.preview?.subtitle(isMention: false) == "")
+        precondition(mention.preview?.notificationTitle(workspace: "Orbit") == "Sender")
 
         func check(_ room: String, suppressed: Bool, flags: [String: Bool] = [:],
                    decision: NotificationDecision? = nil, beforeFinish: () throws -> Void = {}) throws {

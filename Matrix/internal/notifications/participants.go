@@ -11,8 +11,40 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
+
+// Reactions lead with the name and photo used in this room. Use the
+// account profile for missing details and for ordinary messages.
+func senderProfile(ctx context.Context, cli *mautrix.Client, store cache, roomID id.RoomID, userID id.UserID, preferRoom bool) (name string, avatar id.ContentURIString) {
+	if preferRoom {
+		member := metadata(store, "room-senders", roomID.String()+"\x00"+userID.String(), func(out *event.MemberEventContent) error {
+			return cli.StateEvent(ctx, roomID, event.StateMember, userID.String(), out)
+		})
+		name, avatar = strings.TrimSpace(member.Displayname), member.AvatarURL
+		if name != "" && avatar != "" {
+			return
+		}
+	}
+	profile := metadata(store, "profiles", userID.String(), func(out *mautrix.RespUserProfile) error {
+		fetched, err := cli.GetProfile(ctx, userID)
+		if err == nil && fetched != nil {
+			*out = *fetched
+		}
+		return err
+	})
+	if name == "" {
+		name = strings.TrimSpace(profile.DisplayName)
+	}
+	if avatar == "" {
+		avatar = id.ContentURIString(profile.AvatarURL.String())
+	}
+	if name == "" {
+		name = userID.String()
+	}
+	return name, avatar
+}
 
 // Apple needs real additional recipients for group communication presentation.
 // Read only a bounded prefix of this room's response, with no per-member calls.

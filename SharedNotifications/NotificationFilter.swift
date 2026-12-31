@@ -21,6 +21,7 @@ nonisolated struct NotificationFilter: Sendable {
     struct Artwork: Codable, Sendable {
         let icon: String?
         let discordServer: String?
+        let slackWorkspace: String?
     }
 
     func saveRooms(_ preferences: Data) throws {
@@ -42,7 +43,7 @@ nonisolated struct NotificationFilter: Sendable {
         }
         // A push can arrive after an update, before the app refreshes its Slack icons.
         guard let icon = try? decoder.decode([String: String].self, from: data)[roomID] else { return nil }
-        return Artwork(icon: icon, discordServer: nil)
+        return Artwork(icon: icon, discordServer: nil, slackWorkspace: nil)
     }
 
     func saveSeen(_ expiries: [String: Int64]) throws {
