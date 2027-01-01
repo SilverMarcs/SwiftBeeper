@@ -9,6 +9,9 @@ struct TimelineLabChatScreen: View {
 
     var body: some View {
         ChatTimelineView(source: source, log: log)
+            #if os(iOS)
+            .modifier(TimelineLabSnapshot(source: source, log: log))
+            #endif
             .toolbarTitleDisplayMode(.inline)
             .safeAreaBar(edge: .top, spacing: 0) {
                 ChatHeaderNameButton(title: source.chat.displayTitle) {}

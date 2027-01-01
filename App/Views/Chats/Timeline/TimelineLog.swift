@@ -20,7 +20,7 @@ final class TimelineLog {
     private let start = ProcessInfo.processInfo.systemUptime
     private var entries: [Entry] = []
     private var count = 0
-    private var frames: [String: CGRect] = [:]
+    private(set) var frames: [String: CGRect] = [:]
     private var topInset: CGFloat?
     // A thread can be dismissed before the chat menu is accessible again.
     weak var thread: TimelineLog?

@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// Anchors the reader to a row as messages rewrap during resizing and rotation.
-/// iOS retains its scroll proxy for timeline navigation and history loading.
+/// iOS uses the proxy for all positioning. A second scrollPosition binding
+/// can restore an old row when the keyboard changes the bottom inset.
 struct TimelineScrollReader<Content: View>: View {
-    let viewportID: String
     let targetID: (String) -> String
     @ViewBuilder let content: (TimelineScrollProxy) -> Content
     #if os(macOS)
     @State private var position = ScrollPosition(idType: String.self)
     #else
-    @State private var positionID: String?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var foregroundSize: CGSize?
     #endif
 
     var body: some View {
@@ -22,9 +22,17 @@ struct TimelineScrollReader<Content: View>: View {
         ))
         .scrollPosition($position)
         #else
+        // iPadOS can lay out a background scene at several snapshot sizes.
+        // Rewrapping the lazy stack at each size can clamp its offset into
+        // older messages and trigger history loading. Keep the last visible
+        // size until the scene returns to the foreground.
+        let fixedSize = scenePhase == .background ? foregroundSize : nil
         ScrollViewReader(content: content)
-            .scrollPosition(id: $positionID)
-            .onChange(of: viewportID) { positionID = nil }
+            .frame(width: fixedSize?.width, height: fixedSize?.height)
+            .onGeometryChange(for: CGSize.self, of: \.size) { size in
+                guard scenePhase != .background, size.width > 0, size.height > 0 else { return }
+                foregroundSize = size
+            }
         #endif
     }
 }

@@ -155,7 +155,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
             let rowChat = chat.forTimelineRows
             let viewportID = "\(target.chatID)-\(target.threadRootID ?? "")-\(source.hasLoadedTimeline)-\(source.timelineWindowID)"
 
-            TimelineScrollReader(viewportID: viewportID, targetID: { rowID in
+            TimelineScrollReader(targetID: { rowID in
                 // A typing handoff keeps its row identity; navigation still
                 // addresses the message's canonical ID.
                 timelineItems.first { $0.scrollTargetID == rowID }?.id ?? rowID
@@ -240,8 +240,8 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                                 .id(bottomAnchorID)
                                 .accessibilityHidden(true)
                         }
-                        .scrollTargetLayout()
                         #if os(macOS)
+                        .scrollTargetLayout()
                         .id(stackID)
                         #endif
                     }
@@ -420,8 +420,23 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 }
                 .onScrollGeometryChange(for: ScrollGeometry.self) { geometry in
                     geometry
-                } action: { _, geometry in
+                } action: { previous, geometry in
                     #if os(iOS)
+                    // Rewrap around the reader only on a real width change.
+                    // Keyboard and composer changes alter height alone.
+                    if previous.containerSize.width > 0, geometry.containerSize.width > 0,
+                       previous.containerSize.width != geometry.containerSize.width,
+                       source.hasLoadedTimeline, source.messageRevealRequest == nil {
+                        if let focusedRowID {
+                            scrollToBottom(of: focusedRowID, with: proxy)
+                        } else if restingPosition.isAtEnd && !source.hasMoreNewerTimeline {
+                            scrollToLatest(with: proxy, reason: "resize", animated: false)
+                        } else if let anchor = scrollAnchor.current() {
+                            // Reflow changes the available room around a tall
+                            // row, so a prepend's exact offset may put it offscreen.
+                            proxy.scrollTo(anchor.rowID, anchor: .top)
+                        }
+                    }
                     scrollAnchor.update(geometry)
                     #endif
                     rowFrames.containerHeight = geometry.containerSize.height
@@ -796,6 +811,8 @@ struct ChatTimelineView<Source: TimelineSource>: View {
     /// - Parameter animation: How to scroll, rather than easing out.
     private func scrollToLatest(with proxy: TimelineScrollProxy, reason: String, animated: Bool = true, animation: Animation? = nil) {
         log.note("request \(reason) target=\(restingPosition.contentFits ? "top" : "bottom") animated=\(animated && !reduceMotion) near=\(isNearBottom)")
+        // An immediate jump can land without another idle phase.
+        restingPosition.isAtEnd = true
         latestScrollGeneration += 1
         let generation = latestScrollGeneration
         isScrollingToLatest = true

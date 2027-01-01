@@ -23,6 +23,11 @@ enum TimelineLabProbe {
     private static var environment: [String: String] { ProcessInfo.processInfo.environment }
 
     static func run() async {
+        if TimelineLabSnapshot.isEnabled {
+            let fixture = environment["RELAY_TIMELINE_LAB_FIXTURES"].flatMap(TimelineLabFixture.init(rawValue:)) ?? .uneven
+            TimelineLabController.shared.open(fixture, loadDelay: .milliseconds(300))
+            return
+        }
         guard let cycles = Int(environment["RELAY_TIMELINE_LAB_CYCLES"] ?? "")
             ?? (["TYPING", "KBLOOP", "MENU", "FLIGHT", "TEXTCMP"].contains { environment["RELAY_TIMELINE_LAB_" + $0] != nil } ? 0 : nil) else { return }
         useSoftwareKeyboard()
@@ -62,13 +67,33 @@ enum TimelineLabProbe {
             try? await Task.sleep(for: .seconds(2))
             await scrollToEnd()
             GeometryTracker.shared.start(label: fixture.rawValue, until: CACurrentMediaTime() + Double(loops) * 2.6 + 1)
+            // Replay the extra bottom inset seen after a keyboard dismissal
+            // on device. Use a scrollable fixture with the software keyboard.
+            let replayOvershoot = environment["RELAY_TIMELINE_LAB_KBOVERSHOOT"] != nil
             for loop in 0..<loops {
                 log("KB show \(loop)")
                 composerField()?.focus()
                 try? await Task.sleep(for: .seconds(1.3))
                 log("KB hide \(loop)")
                 composerField()?.resignFirstResponder()
+                if replayOvershoot {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard let view = currentTimeline() else {
+                        log("FAIL no timeline")
+                        exit(1)
+                    }
+                    view.contentOffset.y = restingRange(of: view).upperBound + view.adjustedContentInset.bottom
+                    probe("overshoot")
+                }
                 try? await Task.sleep(for: .seconds(1.3))
+                if replayOvershoot {
+                    probe("hidden")
+                    guard let view = currentTimeline(),
+                          abs(view.contentOffset.y - restingRange(of: view).upperBound) <= 1 else {
+                        log("FAIL keyboard dismissal")
+                        exit(1)
+                    }
+                }
             }
             log("DONE")
             exit(0)

@@ -14,8 +14,7 @@ import UIKit
 /// `bounds.origin`, so the render server draws both on one clock, and holds
 /// an additive offset for the rest: the timeline's end kept above wherever
 /// the composer is laid out in that frame. The scroll view's real offset is
-/// left to SwiftUI, so scrolling state and hit testing are unchanged once the
-/// move ends.
+/// left to SwiftUI unless the move leaves it past its resting range.
 ///
 /// SwiftUI starts the spring, and lays the composer out, inside the commit,
 /// with the spring starting a little in the past, so the timeline is held
@@ -203,12 +202,22 @@ final class TimelineKeyboardFollower {
 
         // The move is announced before SwiftUI makes it, so a follow that
         // has just started has nothing to settle from yet.
-        let isSettled = now - follow.startTime >= Self.minimumDuration
+        let composerSettled = now - follow.startTime >= Self.minimumDuration
             && keyboardSpring(above: composer) == nil
             && now - follow.safeAreaChangedAt >= Self.safeAreaSettleDuration
             && abs(composerDisplacement(of: composer)) < 0.5
-            && abs(self.follow?.additive ?? 0) < 0.5
-        if isSettled {
+        if composerSettled, followsLatest(),
+           !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating {
+            // On dismissal SwiftUI can move the offset past the end by the
+            // remaining bottom inset. Correct it while the additive offset
+            // still holds the last row in place, before releasing the layer.
+            let insets = scrollView.adjustedContentInset
+            let end = max(-insets.top, scrollView.contentSize.height + insets.bottom - scrollView.bounds.height)
+            if scrollView.contentOffset.y > end + 1 {
+                scrollView.contentOffset.y = end
+            }
+        }
+        if composerSettled && abs(self.follow?.additive ?? 0) < 0.5 {
             endFollow(settling: true)
         } else if scrollView.isDragging || now - follow.startTime > Self.maximumDuration {
             // A drag, or a move that never settled, hands the rest to an
