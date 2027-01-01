@@ -3,7 +3,6 @@ import SwiftUI
 struct ComposerDictationButton: View {
     let composer: Composer
     #if os(iOS)
-    let isExpanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #endif
     @ScaledMetric(relativeTo: .body) private var symbolSize = 20
@@ -43,8 +42,8 @@ struct ComposerDictationButton: View {
                                     .font(.body.weight(.medium))
                                     .imageScale(.large)
                                     .symbolEffect(.pulse, isActive: isRecording && !reduceMotion)
-                                    // Scale with the keyboard animation without changing layout.
-                                    .scaleEffect(isExpanded ? 1 : 18.0 / 23)
+                                    // Keep the inline mic size when the keyboard opens.
+                                    .scaleEffect(18.0 / 23)
                                 #else
                                 Label(isRecording ? "Finish Dictation" : "Dictate", systemImage: "waveform")
                                     .labelStyle(.iconOnly)
