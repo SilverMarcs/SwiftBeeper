@@ -19,7 +19,7 @@ struct ChatDetailView: View {
 
     var body: some View {
         let selectedChat = chatStore.selectedChat
-        ChatTimelineView(source: chatStore)
+        ChatTimelineView(source: chatStore, log: chatStore.timelineLog)
             .chatTextSize()
             #if os(macOS)
             .navigationTitle("")
@@ -84,7 +84,7 @@ struct ChatDetailView: View {
                     }
 
                     ToolbarItem(placement: .primaryAction) {
-                        ChatActionsToolbarButton(chat: selectedChat)
+                        ChatActionsToolbarButton(chat: selectedChat, log: chatStore.timelineLog)
                     }
                 }
             }

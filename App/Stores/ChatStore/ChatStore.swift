@@ -97,6 +97,7 @@ final class ChatStore {
                 onChatClosed?(oldValue)
             }
             if let selectedChat { chatHistory.visit(selectedChat) }
+            timelineLog = TimelineLog()
             resetTimeline()
             updateMessageSubscriptions()
 
@@ -117,6 +118,7 @@ final class ChatStore {
     /// The open chat's main timeline, oldest first. Thread replies kept to
     /// their thread live in `activeThread` instead.
     var messages: [Message] = []
+    private(set) var timelineLog = TimelineLog()
     /// The latest thread opened from the timeline. It outlives its
     /// presentation, so the inspector keeps its content while it hides.
     var activeThread: ThreadStore?

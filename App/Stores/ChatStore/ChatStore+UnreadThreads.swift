@@ -33,6 +33,7 @@ extension ChatStore {
             if unreadThreads != roots { unreadThreads = roots }
             guard let root = roots.first, !isThreadPresented, messageRevealRequest == nil,
                   autoShownThreadKeys.insert("\(root.id)#\(root.thread?.replyCount ?? 0)").inserted else { return }
+            timelineLog.note("auto unread thread root=\(TimelineLog.tag(root.id))")
             if Device.isIPhone {
                 await revealMessage(root)
             } else {

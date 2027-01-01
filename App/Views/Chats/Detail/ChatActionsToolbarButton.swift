@@ -6,6 +6,7 @@ struct ChatActionsToolbarButton: View {
     @Environment(InputManager.self) private var input
 
     let chat: Chat
+    let log: TimelineLog
 
     var body: some View {
         let composer = input.composer(for: ComposerTarget(chatID: chat.id))
@@ -14,6 +15,8 @@ struct ChatActionsToolbarButton: View {
         } else {
             Menu("Chat Actions", systemImage: "ellipsis") {
                 ChatRowActionsView(chat: chat, placement: .contextMenu)
+                Divider()
+                Button("Copy Timeline Logs", systemImage: "doc.on.doc") { log.copy() }
             }
             .menuOrder(.fixed)
             .menuIndicator(.hidden)

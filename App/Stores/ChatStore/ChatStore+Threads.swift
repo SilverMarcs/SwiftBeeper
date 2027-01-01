@@ -19,6 +19,7 @@ extension ChatStore {
         activeThread?.cancel()
         let root = root ?? messages.first { $0.id == rootID } ?? quotedMessages[rootID]
         let thread = ThreadStore(chat: chat, rootID: rootID, root: root, chatStore: self)
+        timelineLog.thread = thread.timelineLog
         activeThread = thread
         isThreadPresented = true
         thread.load()

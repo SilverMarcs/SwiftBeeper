@@ -5,9 +5,10 @@ import SwiftUI
 /// the avatar, and the name's capsule in a safe-area bar below it.
 struct TimelineLabChatScreen: View {
     let source: TimelineLabSource
+    @State private var log = TimelineLog()
 
     var body: some View {
-        ChatTimelineView(source: source)
+        ChatTimelineView(source: source, log: log)
             .toolbarTitleDisplayMode(.inline)
             .safeAreaBar(edge: .top, spacing: 0) {
                 ChatHeaderNameButton(title: source.chat.displayTitle) {}
@@ -19,6 +20,9 @@ struct TimelineLabChatScreen: View {
                     ChatHeaderAvatarButton(chat: source.chat) {}
                 }
                 .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .primaryAction) {
+                    ChatActionsToolbarButton(chat: source.chat, log: log)
+                }
             }
     }
 }

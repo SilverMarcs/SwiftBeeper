@@ -7,7 +7,7 @@ struct ThreadDetailView: View {
     @Environment(ChatStore.self) private var chatStore
 
     var body: some View {
-        ChatTimelineView(source: thread)
+        ChatTimelineView(source: thread, log: thread.timelineLog)
             .chatTextSize()
             #if os(iOS)
             // macOS keeps the window title for the chat.

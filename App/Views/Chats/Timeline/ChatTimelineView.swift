@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// iPhone and iPad and the inline `MessageInputView` on macOS.
 struct ChatTimelineView<Source: TimelineSource>: View {
     let source: Source
+    let log: TimelineLog
 
     @Environment(ChatStore.self) private var chatStore
     @Environment(InputManager.self) private var inputManager
@@ -205,6 +206,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                                     #if os(iOS)
                                     scrollAnchor.update(rowID, frame: frame)
                                     #endif
+                                    log.row(rowID, frame: frame)
                                     rowFrames.update(rowID, visibleFrame: frame)
                                     if rowFrames.isVisible(rowID, below: topContentInset) {
                                         chatStore.mentionNavigation.didSee(rowID)
@@ -221,6 +223,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                                     #if os(iOS)
                                     scrollAnchor.update(rowID, frame: nil)
                                     #endif
+                                    log.row(rowID, frame: nil)
                                     rowFrames.update(rowID, visibleFrame: nil)
                                     rowFrames.update(rowID, contentBottomEdge: nil)
                                 }
@@ -263,7 +266,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                         composer: composer
                     ))
                     #if os(iOS)
-                    .followsComposerOnKeyboard(composer, restingPosition: restingPosition)
+                    .followsComposerOnKeyboard(composer, restingPosition: restingPosition, log: log)
                     .dismissesComposerOnTap { [composer] in
                         // Resigning at once, rather than through the composer's
                         // focus, lets UIKit announce the keyboard hiding before
@@ -271,6 +274,8 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                         guard composer.isFocused else { return }
                         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     }
+                    #else
+                    .background { TimelineLogContent(log: log).allowsHitTesting(false).accessibilityHidden(true) }
                     #endif
                     .revealsTimestampsOnSwipe(isEnabled: focusedRowID == nil)
                 }
@@ -281,7 +286,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 // rows just laid out, so let them settle before scrolling; a
                 // viewport rebuilt for another stretch asks again on appearing.
                 .modifier(TimelineMessageReveal(
-                    source: source, entries: timelineEntries, proxy: proxy,
+                    source: source, log: log, entries: timelineEntries, proxy: proxy,
                     frames: rowFrames, topInset: topContentInset
                 ) {
                     latestScrollGeneration += 1
@@ -292,10 +297,12 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     guard phase == .tracking || phase == .interacting,
                           let request = source.messageRevealRequest,
                           request.isMention || request.alignsTop else { return }
+                    log.note("cancel reveal on gesture message=\(TimelineLog.tag(request.messageID))")
                     source.finishMessageReveal(request, reached: false)
                     chatStore.mentionNavigation.dismissError()
                 }
-                .onScrollPhaseChange { _, phase in
+                .onScrollPhaseChange { _, phase, context in
+                    log.note("phase=\(phase) y=\(context.geometry.contentOffset.y) near=\(isNearBottom)")
                     restingPosition.isScrolling = phase != .idle
                     #if os(macOS)
                     if phase == .tracking || phase == .interacting || phase == .decelerating {
@@ -308,11 +315,12 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     restingPosition.isScrolling = false
                     // Position a new viewport, preserving the reader's place
                     // when returning from a thread or another destination.
+                    log.note("appear loaded=\(source.hasLoadedTimeline) positioned=\(positionedViewportID == viewportID) reveal=\(source.messageRevealRequest != nil)")
                     guard positionedViewportID != viewportID else { return }
                     positionedViewportID = viewportID
                     guard source.hasLoadedTimeline, !source.hasMoreNewerTimeline,
                           source.messageRevealRequest == nil else { return }
-                    scrollToLatest(with: proxy, animated: false)
+                    scrollToLatest(with: proxy, reason: "open", animated: false)
                     #if os(macOS)
                     endCheck.hasRebuilt = false
                     checkEnd(lastRowID: timelineItems.last?.id, focusedRowID: focusedRowID, with: proxy)
@@ -350,7 +358,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     // A reader who scrolled back through the conversation
                     // stays where they are.
                     guard restingPosition.isAtEnd else { return }
-                    scrollToLatest(with: proxy)
+                    scrollToLatest(with: proxy, reason: "composerFocus")
                 }
                 .onChange(of: source.messageRevealRequest) { oldRequest, newRequest in
                     // An unanimated reveal, or one already at its target,
@@ -376,6 +384,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 } action: { oldValue, newValue in
                     // Set first: the scroll below goes by whether the content
                     // still fits the view the composer just shrank.
+                    log.note("bottomInset=\(newValue.inset) fits=\(newValue.fits) atEnd=\(restingPosition.isAtEnd)")
                     restingPosition.contentFits = newValue.fits
                     #if os(iOS)
                     guard newValue.inset > oldValue.inset else { return }
@@ -383,7 +392,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                         keyboardPlacedMessageID = activeComposerMessageID
                         scrollAboveComposer(TimelineEntry.rowID(for: activeComposerMessageID, in: timelineEntries), with: proxy)
                     } else if restingPosition.isAtEnd {
-                        scrollToLatest(with: proxy, animated: false)
+                        scrollToLatest(with: proxy, reason: "insetGrowth", animated: false)
                     }
                     #endif
                 }
@@ -421,6 +430,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     // stack measuring rows shorter as a chat opens, leaving
                     // Jump to Latest up at the end.
                     let nearBottom = Self.isNearBottom(geometry)
+                    log.scroll(geometry, near: nearBottom, following: nearBottom || isScrollingToLatest, atEnd: restingPosition.isAtEnd)
                     if nearBottom != isNearBottom {
                         isNearBottom = nearBottom
                     }
@@ -436,6 +446,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 )) { oldTop, newTop in
                     guard source.messageRevealRequest == nil, source.hasLoadedTimeline, oldTop.target == newTop.target, oldTop.firstRowID != nil,
                           let anchor = scrollAnchor.current() else { return }
+                    log.note("request restore row=\(TimelineLog.tag(anchor.rowID)) anchor=\(anchor.anchor.y) firstChanged=\(oldTop.firstRowID != newTop.firstRowID) loadingOlder=\(newTop.isLoadingOlder)")
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
                     withTransaction(transaction) {
@@ -458,7 +469,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                 #endif
                 .onChange(of: typingBubble?.id) { _, newValue in
                     guard newValue != nil, isFollowingLatest else { return }
-                    scrollToLatest(with: proxy)
+                    scrollToLatest(with: proxy, reason: "typingStart")
                 }
                 .onChange(of: typingBubble, initial: true) { _, newValue in
                     if let newValue { lastTyping = newValue }
@@ -473,7 +484,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     lastTyping = nil
                     // The closed row is gone; keep the end where it is.
                     guard isFollowingLatest else { return }
-                    scrollToLatest(with: proxy, animated: false)
+                    scrollToLatest(with: proxy, reason: "typingEnd", animated: false)
                 }
                 // A message arriving meanwhile goes below where the row was.
                 .onChange(of: messages.last?.id) {
@@ -526,6 +537,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     lastID: outgoingMessages.last?.timelineKey ?? messages.last?.id,
                     stopsShortOfLatest: source.hasMoreNewerTimeline
                 )) { oldTracker, newTracker in
+                    log.note("messages count=\(newTracker.count) last=\(TimelineLog.tag(newTracker.lastID)) following=\(isFollowingLatest)")
                     guard source.hasLoadedTimeline, oldTracker.lastID != nil else { return }
                     // A newer page landing below the reader isn't a new
                     // message to follow down.
@@ -548,7 +560,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     // marker. Let the existing scroll animation finish.
                     guard !confirmedOptimisticMessage else { return }
                     // Make room smoothly while the bubble springs into place.
-                    scrollToLatest(with: proxy, animation: sentMessage ? MessageSendMotion.scrollAnimation : nil)
+                    scrollToLatest(with: proxy, reason: sentMessage ? "send" : "receive", animation: sentMessage ? MessageSendMotion.scrollAnimation : nil)
                 }
                 // A caption appearing below the newest row grows the timeline
                 // under the reader, who follows it down if they were following
@@ -564,7 +576,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                           inputManager.sendAnimator.flights.isEmpty else { return }
                     // A send already scrolls to the space reserved for its
                     // caption during the flight.
-                    scrollToLatest(with: proxy)
+                    scrollToLatest(with: proxy, reason: "caption")
                 }
                 .onChange(of: activeComposerMessageID) { _, newValue in
                     #if os(iOS)
@@ -599,6 +611,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     }
                     #else
                     withAnimation(.easeInOut(duration: 0.2)) {
+                        log.note("request replyOrEdit row=\(TimelineLog.tag(rowID)) center")
                         proxy.scrollTo(rowID, anchor: .center)
                     }
                     #endif
@@ -635,9 +648,10 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                                 source.finishMessageReveal(request, reached: false)
                             }
                             if source.hasMoreNewerTimeline {
+                                log.note("request latest window")
                                 source.showLatestTimeline()
                             } else {
-                                scrollToLatest(with: proxy)
+                                scrollToLatest(with: proxy, reason: "jumpToLatest")
                             }
                         }
                     )
@@ -679,6 +693,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     guard revealedQuotedChainKey != key else { return }
                     revealedQuotedChainKey = key
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                        log.note("request quote row=\(TimelineLog.tag(quoteFocus.rowID)) fits=\(restingPosition.contentFits)")
                         scrollToBottom(of: quoteFocus.rowID, with: proxy)
                     }
                 })
@@ -714,6 +729,11 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                     Text(composer.attachmentImportError ?? "")
                 }
             }
+            .modifier(TimelineDiagnostics(
+                log: log, source: source, composer: composer, rows: timelineItems.count,
+                first: timelineItems.first?.id, last: timelineItems.last?.id,
+                unread: unreadID, sending: !outgoingMessages.isEmpty
+            ))
             .modifier(ComposerDictationLifecycle(composer: composer))
             .modifier(TimelineSeenMentions(
                 mentions: chatStore.mentionNavigation, frames: rowFrames, topInset: topContentInset
@@ -774,7 +794,8 @@ struct ChatTimelineView<Source: TimelineSource>: View {
     }
 
     /// - Parameter animation: How to scroll, rather than easing out.
-    private func scrollToLatest(with proxy: TimelineScrollProxy, animated: Bool = true, animation: Animation? = nil) {
+    private func scrollToLatest(with proxy: TimelineScrollProxy, reason: String, animated: Bool = true, animation: Animation? = nil) {
+        log.note("request \(reason) target=\(restingPosition.contentFits ? "top" : "bottom") animated=\(animated && !reduceMotion) near=\(isNearBottom)")
         latestScrollGeneration += 1
         let generation = latestScrollGeneration
         isScrollingToLatest = true
@@ -802,8 +823,9 @@ struct ChatTimelineView<Source: TimelineSource>: View {
                   focusedRowID == nil, source.messageRevealRequest == nil,
                   inputManager.sendAnimator.flights.isEmpty else { return }
             endCheck.hasRebuilt = true
+            log.note("rebuild missing last row")
             stackID += 1
-            DispatchQueue.main.async { scrollToLatest(with: proxy, animated: false) }
+            DispatchQueue.main.async { scrollToLatest(with: proxy, reason: "rebuild", animated: false) }
         }
     }
     #endif
@@ -839,6 +861,7 @@ struct ChatTimelineView<Source: TimelineSource>: View {
     /// the keyboard when it's up. A message taller than the viewport keeps
     /// its end visible.
     private func scrollAboveComposer(_ rowID: Message.ID, with proxy: TimelineScrollProxy) {
+        log.note("request replyOrEdit row=\(TimelineLog.tag(rowID)) aboveComposer fits=\(restingPosition.contentFits)")
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
             scrollToBottom(of: rowID, with: proxy)
         }

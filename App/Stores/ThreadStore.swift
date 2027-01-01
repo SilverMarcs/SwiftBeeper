@@ -10,6 +10,7 @@ final class ThreadStore {
     /// The chat as it was when the thread opened.
     let chat: Chat
     let rootID: String
+    let timelineLog = TimelineLog()
     var chatID: String { chat.id }
 
     /// The thread's first message. Nil until loaded when the thread opened
