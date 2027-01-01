@@ -14,6 +14,9 @@ final class ReactionContextMenuDelegate: NSObject, UIContextMenuInteractionDeleg
     private let anchors = NSHashTable<ReactionContextMenuBridge.AnchorView>.weakObjects()
     private var selected: ReactionContextMenuBridge.Coordinator?
     private var pendingAction: (() -> Void)?
+    /// The room the pressed message's preview was sized for, kept for the
+    /// menu's style, which UIKit asks for after the preview and accessory.
+    private var menuLayout: MessageMenuLayout?
 
     private init(interaction: UIContextMenuInteraction, delegate: any UIContextMenuInteractionDelegate, flags: NSValue, originalClass: AnyClass) {
         self.interaction = interaction
@@ -123,6 +126,7 @@ final class ReactionContextMenuDelegate: NSObject, UIContextMenuInteractionDeleg
         }) {
             return [accessory]
         }
+        menuLayout = nil
         // Menus outside a registered message keep their original accessories.
         let selector = NSSelectorFromString("_contextMenuInteraction:accessoriesForMenuWithConfiguration:")
         guard let originalDelegate, originalDelegate.responds(to: selector) else { return [] }
@@ -132,6 +136,8 @@ final class ReactionContextMenuDelegate: NSObject, UIContextMenuInteractionDeleg
     /// Keeps the keyboard up under the timeline's menus, as Messages does, so
     /// reacting or copying mid-draft doesn't drop the keyboard and move the
     /// timeline twice. UIKit otherwise hides input views for menus on iPhone.
+    /// Under a reaction bar, the preview also starts low enough to keep the
+    /// bar clear of the status bar and Dynamic Island.
     @objc(_contextMenuInteraction:styleForMenuWithConfiguration:)
     func menuStyle(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration) -> NSObject? {
         let selector = NSSelectorFromString("_contextMenuInteraction:styleForMenuWithConfiguration:")
@@ -145,6 +151,9 @@ final class ReactionContextMenuDelegate: NSObject, UIContextMenuInteractionDeleg
         guard let style else { return nil }
         if style.responds(to: NSSelectorFromString("setKeepsInputViewsVisible:")) {
             style.setValue(true, forKey: "keepsInputViewsVisible")
+        }
+        if let menuLayout, style.responds(to: NSSelectorFromString("setPreferredEdgeInsets:")) {
+            style.setValue(NSValue(uiEdgeInsets: menuLayout.edgeInsets), forKey: "preferredEdgeInsets")
         }
         return style
     }
@@ -181,8 +190,9 @@ final class ReactionContextMenuDelegate: NSObject, UIContextMenuInteractionDeleg
             // A press can end before the menu opens, so look up the message
             // without holding on to it as the selection.
             let pressed = selected ?? target(at: interaction.location(in: interaction.view), in: interaction.view)?.coordinator
-            let isOutgoing = pressed?.isOutgoing ?? false
-            ContextMenuPreviewFitting.fitIfNeeded(preview, for: configuration, in: window, isOutgoing: isOutgoing)
+            let layout = MessageMenuLayout(window: window, accessoryHeight: pressed?.accessoryHeight(in: window) ?? 0)
+            menuLayout = pressed == nil ? nil : layout
+            ContextMenuPreviewFitting.fitIfNeeded(preview, for: configuration, in: window, layout: layout, isOutgoing: pressed?.isOutgoing ?? false)
         }
         return preview
     }
@@ -193,6 +203,7 @@ final class ReactionContextMenuDelegate: NSObject, UIContextMenuInteractionDeleg
         let releaseAccessory = selected?.accessoryDismissalCompletion()
         pendingAction = nil
         selected = nil
+        menuLayout = nil
         let completion = { [weak self] in
             releaseAccessory?()
             action?()

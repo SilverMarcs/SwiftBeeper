@@ -112,9 +112,7 @@ struct ReactionContextMenuBridge: UIViewRepresentable {
             let host = UIHostingController(rootView: bar(performAction: performAction))
             host.safeAreaRegions = []
             host.view.backgroundColor = .clear
-            // UIKit places the accessory with the preview near screen edges.
-            // Scrolling keeps all reactions reachable at large text sizes.
-            let width = min(380, max(1, (view.window?.bounds.width ?? view.bounds.width) - 32))
+            let width = accessoryWidth(in: view)
             let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
             accessory.frame = CGRect(origin: .zero, size: CGSize(width: min(width, size.width), height: size.height))
             host.view.frame = accessory.bounds
@@ -124,6 +122,27 @@ struct ReactionContextMenuBridge: UIViewRepresentable {
             host.view.layoutIfNeeded()
             self.host = host
             return accessory
+        }
+
+        /// The bar's height at each text size, measured the first time.
+        private static var barHeights: [UIContentSizeCategory: CGFloat] = [:]
+
+        /// The height of the bar this message's menu shows above its preview,
+        /// which UIKit asks for only after the preview.
+        func accessoryHeight(in view: UIView) -> CGFloat {
+            let category = view.traitCollection.preferredContentSizeCategory
+            if let height = Self.barHeights[category] { return height }
+            let host = UIHostingController(rootView: bar { _ in })
+            host.safeAreaRegions = []
+            let height = host.sizeThatFits(in: CGSize(width: accessoryWidth(in: view), height: .greatestFiniteMagnitude)).height
+            Self.barHeights[category] = height
+            return height
+        }
+
+        /// UIKit places the accessory with the preview near screen edges.
+        /// Scrolling keeps all reactions reachable at large text sizes.
+        private func accessoryWidth(in view: UIView) -> CGFloat {
+            min(380, max(1, (view.window?.bounds.width ?? view.bounds.width) - 32))
         }
 
         private func bar(performAction: @escaping (@escaping () -> Void) -> Void) -> ReactionAccessoryBar {

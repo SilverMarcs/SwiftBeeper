@@ -22,6 +22,11 @@ struct RelayApp: App {
         URLProtocol.registerClass(MatrixURLProtocol.self)
         MatrixMedia.registerImageSource()
         PendingAttachmentImageSource.register()
+        #if os(iOS)
+        // Message menus fit their previews above the keyboard, which can be
+        // up before the first menu opens.
+        _ = KeyboardFrameTracker.shared
+        #endif
         let notificationService = NotificationService()
         let chatStore = ChatStore(realtimeService: RealtimeService(), notificationService: notificationService)
         let inputManager = InputManager(chatStore: chatStore)

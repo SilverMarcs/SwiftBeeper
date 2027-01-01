@@ -5,8 +5,14 @@ import UIKit
 /// cancels or delays touches.
 @MainActor
 final class TimelineTapRecognizer: NSObject, UIGestureRecognizerDelegate {
+    /// Longer than a tap. UIKit's tap recognizer still recognizes a press
+    /// that opened a message's context menu once the finger lifts, which
+    /// would close the keyboard under the open menu.
+    private static let maximumTapDuration: TimeInterval = 0.3
+
     var onTap: (() -> Void)?
     private var presentedSwipeRows: Set<Message.ID> = []
+    private var touchBegan: TimeInterval = 0
     private lazy var recognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(tapped))
         recognizer.cancelsTouchesInView = false
@@ -28,6 +34,7 @@ final class TimelineTapRecognizer: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func tapped() {
+        guard ProcessInfo.processInfo.systemUptime - touchBegan < Self.maximumTapDuration else { return }
         onTap?()
     }
 
@@ -40,10 +47,12 @@ final class TimelineTapRecognizer: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Timed from here, to tell a tap from a press.
+        touchBegan = touch.timestamp
         // Sample when the touch begins: pressing Reply may close the swipe
         // actions before this recognizer would otherwise deliver its tap.
         // SwiftUI's hosted action buttons aren't always UIKit controls.
-        presentedSwipeRows.isEmpty
+        return presentedSwipeRows.isEmpty
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {

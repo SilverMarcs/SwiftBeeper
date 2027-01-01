@@ -4,11 +4,13 @@ import ObjectiveC
 
 /// SwiftUI refreshes the visible UIMenu after entrance. UIKit's refresh layout
 /// uses a different preview attachment than its liquid-morph entrance. Keep the
-/// message accessory at its initial position while those menu updates run.
+/// message accessory at its initial position while those menu updates run,
+/// then move it only as far as the preview itself moved.
 @MainActor
 enum ReactionAccessoryPlacement {
     private static var refreshKey: UInt8 = 0
     private static var installedKey: UInt8 = 0
+    private static var accessoryKey: UInt8 = 0
 
     static func viewClass(for base: UIView.Type) -> UIView.Type? {
         let name = "RelayPlacedReactionAccessoryView"
@@ -54,6 +56,7 @@ enum ReactionAccessoryPlacement {
         while let view = views.popLast() {
             views.append(contentsOf: view.subviews)
             guard let base = object_getClass(view), view.responds(to: selector) else { continue }
+            objc_setAssociatedObject(view, &accessoryKey, WeakView(accessory), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             let name = NSStringFromClass(base)
             if name.hasPrefix("RelayReactionMenuRefresh_") { installed = true; continue }
             if let type = refreshViewClass(for: base, selector: selector) {
@@ -64,6 +67,49 @@ enum ReactionAccessoryPlacement {
         if installed {
             objc_setAssociatedObject(accessory, &installedKey, true as NSNumber, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
+    }
+
+    /// The open menu's accessory and preview, to move the accessory as far as
+    /// a refresh moves the preview: when the room around it changes, as when
+    /// iPad hides the keyboard's shortcuts bar under an open menu.
+    private struct PreviewPlacement {
+        let accessory: UIView
+        let container: UIView
+        let platter: UIView
+        let previewTop: CGFloat
+
+        init?(menuView: UIView) {
+            guard let accessory = (objc_getAssociatedObject(menuView, &accessoryKey) as? WeakView)?.view,
+                  let container = accessory.superview,
+                  let platter = Self.firstSubview(of: container, named: "_UIContentPlatterView") else { return nil }
+            self.accessory = accessory
+            self.container = container
+            self.platter = platter
+            previewTop = platter.convert(platter.bounds, to: container).minY
+        }
+
+        func moveAccessoryWithPreview() {
+            let offset = platter.convert(platter.bounds, to: container).minY - previewTop
+            guard abs(offset) >= 1 else { return }
+            UIView.animate(springDuration: 0.4, bounce: 0) {
+                accessory.center.y += offset
+            }
+        }
+
+        private static func firstSubview(of root: UIView, named name: String) -> UIView? {
+            var views = [root]
+            while !views.isEmpty {
+                let view = views.removeFirst()
+                if NSStringFromClass(type(of: view)) == name { return view }
+                views.append(contentsOf: view.subviews)
+            }
+            return nil
+        }
+    }
+
+    private final class WeakView {
+        weak var view: UIView?
+        init(_ view: UIView) { self.view = view }
     }
 
     private static func refreshViewClass(for base: AnyClass, selector: Selector) -> AnyClass? {
@@ -80,13 +126,13 @@ enum ReactionAccessoryPlacement {
             if let window {
                 objc_setAssociatedObject(window, &refreshKey, true as NSNumber, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             }
-            defer {
-                if let window {
-                    objc_setAssociatedObject(window, &refreshKey, previous, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-                }
-            }
+            let placement = PreviewPlacement(menuView: view)
             typealias Refresh = @convention(c) (UIView, Selector, AnyObject?, AnyObject?, AnyObject?) -> Void
             unsafeBitCast(original, to: Refresh.self)(view, selector, old, new, animations)
+            if let window {
+                objc_setAssociatedObject(window, &refreshKey, previous, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            }
+            placement?.moveAccessoryWithPreview()
         }
         let imp = imp_implementationWithBlock(refresh)
         guard class_addMethod(type, selector, imp, encoding) else {
