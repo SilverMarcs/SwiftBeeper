@@ -5,4 +5,5 @@ import Foundation
 struct ChatDraftPreview: Equatable {
     var text: String
     var symbol: String?
+    var isThread: Bool
 }

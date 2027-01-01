@@ -10,7 +10,9 @@ final class Composer {
     let target: ComposerTarget
 
     /// The draft, with the identities of its mentions.
-    var draft = ComposerDraft()
+    var draft = ComposerDraft() {
+        didSet { updateDraftPresence() }
+    }
     /// The draft's text, as the field edits it.
     var text: String {
         get { draft.text }
@@ -23,13 +25,16 @@ final class Composer {
     }
     var pendingAttachments: [PendingAttachment] = [] {
         didSet {
+            updateDraftPresence()
             PendingAttachmentImageSource.update(from: oldValue, to: pendingAttachments)
             let previousIDs = Set(oldValue.map(\.id))
             PendingAttachmentPreviews.prepare(pendingAttachments.filter { !previousIDs.contains($0.id) })
         }
     }
     private(set) var replyingTo: Message?
-    private(set) var editing: Message?
+    private(set) var editing: Message? {
+        didSet { updateDraftPresence() }
+    }
     var isSavingEdit = false
     /// Slack's "Also send to channel", for a thread reply.
     var alsoSendToChat = false
@@ -50,8 +55,26 @@ final class Composer {
     /// field. iOS leaves the keyboard down, as Send shows beside the draft.
     private(set) var dictationFocusRequestID: UUID?
 
-    init(target: ComposerTarget) {
+    @ObservationIgnored private var onDraftPresenceChange: ((Bool) -> Void)?
+    @ObservationIgnored private var hadDraft = false
+
+    init(target: ComposerTarget, onDraftPresenceChange: @escaping (Bool) -> Void) {
         self.target = target
+        self.onDraftPresenceChange = onDraftPresenceChange
+    }
+
+    /// Only starting or clearing a draft affects the chat list's order.
+    private func updateDraftPresence() {
+        let hasDraft = !isEditing && hasContent
+        guard hasDraft != hadDraft else { return }
+        hadDraft = hasDraft
+        onDraftPresenceChange?(hasDraft)
+    }
+
+    /// A late edit or attachment callback must not promote a removed chat.
+    func discard() {
+        onDraftPresenceChange = nil
+        pendingAttachments = []
     }
 
     /// The message the composer replies to or edits.

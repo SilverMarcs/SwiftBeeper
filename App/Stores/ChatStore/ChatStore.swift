@@ -26,6 +26,15 @@ final class ChatStore {
 
     var chats: [Chat] = []
     var pinnedChats: [Chat] = []
+    /// Drafts belong to their parent chat in the sidebar. Keep its summary
+    /// even when a search or a filter change takes it outside the loaded page.
+    struct DraftChat {
+        var chat: Chat?
+        var targets: [ComposerTarget] = []
+    }
+    var draftChats: [Chat.ID: DraftChat] = [:]
+    /// A promoted draft can be in Unread without being in the loaded page.
+    @ObservationIgnored var openedUnreadDraftID: Chat.ID?
     var pinningChatIDs: Set<String> = []
     var mutingChatIDs: Set<String> = []
     var muteError: String?
@@ -92,6 +101,11 @@ final class ChatStore {
         didSet {
             guard oldValue != selectedChatID else { return }
             selectedChat = selectedChatID.flatMap { chat(byID: $0) }
+            openedUnreadDraftID = selectedChatID.flatMap { id in
+                guard selectedFilter == .inbox(.unread), !isSearchActive,
+                      let chat = draftChats[id]?.chat, chatBelongsToCurrentFilter(chat) else { return nil }
+                return id
+            }
             if let oldValue {
                 removeChatIfFilteredOut(oldValue)
                 onChatClosed?(oldValue)
@@ -200,6 +214,8 @@ final class ChatStore {
     @ObservationIgnored var outgoingSendTasks: [OutgoingMessage.ID: Task<Void, Never>] = [:]
     /// Carries exact outbox identity across the local-to-canonical handoff.
     @ObservationIgnored var onOutgoingMessageConfirmed: ((OutgoingMessage.ID, Message) -> Void)?
+    /// A permanently removed chat, or all chats on sign-out.
+    @ObservationIgnored var onDiscardComposers: ((Chat.ID?) -> Void)?
     /// Called with a chat as it closes, so its composers end their replies and edits.
     @ObservationIgnored var onChatClosed: ((String) -> Void)?
     /// Called with a thread's composer as the thread closes. The inspector
@@ -229,6 +245,7 @@ final class ChatStore {
         return chats.first { $0.id == chatID }
             ?? pinnedChats.first { $0.id == chatID }
             ?? searchResults?.first { $0.id == chatID }
+            ?? draftChats[chatID]?.chat
     }
 
     /// Whether the chat list may still be behind the server.
@@ -340,6 +357,8 @@ final class ChatStore {
         notificationChatTask = nil
         notificationChatRequestID = UUID()
         if !isSignedIn {
+            onDiscardComposers?(nil)
+            draftChats = [:]
             pendingNotificationChatID = nil
             pendingNotificationThreadRootID = nil
             chatNavigationID = nil
@@ -448,8 +467,7 @@ final class ChatStore {
             chatListTyping.chatUpdated(chat)
             applyChatUpsert(chat)
         case .chatDeleted(let chatID):
-            chatHistory.remove(chatID)
-            removeChatLocally(chatID)
+            forgetChat(chatID)
         case .messagesUpserted(let chatID, let incoming, let newMessageIDs):
             #if os(iOS)
             // Only the visible conversation sounds. Other chats' foreground

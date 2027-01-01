@@ -12,7 +12,33 @@ extension ChatStore {
             return left == right ? $0.id < $1.id : left < right
         }
         let pinnedIDs = Set(pins.map(\.id))
-        return pins + chats.filter { !pinnedIDs.contains($0.id) }
+        // Reorder only the sidebar, leaving the paging cursor in activity order.
+        let drafts = draftChats.values.compactMap(\.chat).filter {
+            !pinnedIDs.contains($0.id) && (chatBelongsToCurrentFilter($0) || isOpenUnreadListChat($0))
+        }.sorted(by: Self.moreRecent)
+        let promoted = pinnedIDs.union(drafts.map(\.id))
+        return pins + drafts + chats.filter { !promoted.contains($0.id) }
+    }
+
+    nonisolated private static func moreRecent(_ lhs: Chat, _ rhs: Chat) -> Bool {
+        let left = lhs.lastActivity ?? .distantPast, right = rhs.lastActivity ?? .distantPast
+        return left == right ? lhs.id < rhs.id : left > right
+    }
+
+    func setDraft(_ present: Bool, for target: ComposerTarget) {
+        let id = target.chatID
+        var entry = draftChats[id] ?? DraftChat(chat: chat(byID: id))
+        if present {
+            entry.targets.insert(target, at: 0)
+        } else {
+            entry.targets.removeAll { $0 == target }
+        }
+        draftChats[id] = entry.targets.isEmpty ? nil : entry
+    }
+
+    private func updateDraftChat(_ chat: Chat) {
+        guard let entry = draftChats[chat.id], entry.chat != chat else { return }
+        draftChats[chat.id]?.chat = chat
     }
 
     /// A filter for each connected login, by network and then name, so a
@@ -122,6 +148,10 @@ extension ChatStore {
                 refreshedChats += chats.filter { !refreshedIDs.contains($0.id) }
             }
             pinnedChats = response.pinned ?? []
+            if !draftChats.isEmpty {
+                for chat in response.items { updateDraftChat(chat) }
+                for chat in pinnedChats { updateDraftChat(chat) }
+            }
             setChats(Array(refreshedChats.prefix(chatWindowSize)))
             if let selected = pinnedChats.first(where: { $0.id == selectedChatID }) {
                 updateSelectedChat(selected)
@@ -176,6 +206,9 @@ extension ChatStore {
                   !isSearchActive, !Task.isCancelled else { return }
             let existingIDs = Set(chats.map(\.id))
             let newChats = response.items.filter { !existingIDs.contains($0.id) }
+            if !draftChats.isEmpty {
+                for chat in newChats { updateDraftChat(chat) }
+            }
             // The list animates row changes, but rows animating in below the
             // reader while they scroll make it jump; a page just appears.
             var transaction = Transaction()
@@ -275,6 +308,7 @@ extension ChatStore {
     private func setArchived(_ chatID: String, archived: Bool) async {
         do {
             try await APIClient.archiveChat(chatID: chatID, archived: archived)
+            if draftChats[chatID]?.chat != nil { draftChats[chatID]?.chat?.isArchived = archived }
             removeChatLocally(chatID)
         } catch {
             chatsError = error.localizedDescription
@@ -369,6 +403,7 @@ extension ChatStore {
             chatWindowSize = max(chatWindowSize, chats.count + 1)
         }
         updateSelectedChat(incoming)
+        updateDraftChat(incoming)
         // Keep an in-flight search view consistent if it holds this chat.
         if var results = searchResults,
            let index = results.firstIndex(where: { $0.id == incoming.id }),
@@ -404,12 +439,17 @@ extension ChatStore {
         }
         // The core orders chats by activity (sorting_timestamp DESC); mirror
         // that so a freshly-active chat moves to the top of the sidebar.
-        updated.sort {
-            let left = $0.lastActivity ?? .distantPast, right = $1.lastActivity ?? .distantPast
-            return left == right ? $0.id < $1.id : left > right
-        }
+        updated.sort(by: Self.moreRecent)
         if updated.count > chatWindowSize { hasMoreChats = true }
         setChats(Array(updated.prefix(chatWindowSize)))
+    }
+
+    /// A deleted or left room must not reappear via a draft or navigation.
+    func forgetChat(_ chatID: String) {
+        chatHistory.remove(chatID)
+        onDiscardComposers?(chatID)
+        if draftChats[chatID] != nil { draftChats[chatID] = nil }
+        removeChatLocally(chatID)
     }
 
     /// Removes a chat from the sidebar and search results, closing it if it
@@ -455,11 +495,11 @@ extension ChatStore {
     /// that wasn't listed, as one kept across a filter change, isn't added.
     private func isOpenUnreadListChat(_ chat: Chat) -> Bool {
         selectedInboxFilter == .unread && chat.id == selectedChatID && chat.isArchived != true
-            && (chats.contains { $0.id == chat.id } || pinnedChats.contains { $0.id == chat.id })
+            && (openedUnreadDraftID == chat.id || chats.contains { $0.id == chat.id } || pinnedChats.contains { $0.id == chat.id })
     }
 
     /// Mirrors the core's inbox and exact account filtering for chat events.
-    private func chatBelongsToCurrentFilter(_ chat: Chat) -> Bool {
+    func chatBelongsToCurrentFilter(_ chat: Chat) -> Bool {
         if case .network(let network) = selectedFilter,
            chat.accountID != network.accountID {
             return false
@@ -491,6 +531,10 @@ extension ChatStore {
 
     /// Applies an optimistic change to every copy of a chat.
     private func updateChat(_ chatID: String, _ mutate: (inout Chat) -> Void) {
+        if var draftChat = draftChats[chatID]?.chat {
+            mutate(&draftChat)
+            draftChats[chatID]?.chat = draftChat
+        }
         if var selected = selectedChat, selected.id == chatID {
             mutate(&selected)
             selectedChat = selected
@@ -515,6 +559,7 @@ extension ChatStore {
     /// first. The rows still belong to the old filter, so paging waits for the
     /// new list (`lastLoadedFilterID`).
     func prepareForFilterChange() {
+        openedUnreadDraftID = nil
         pinningChatIDs = []
         pinError = nil
         hasMoreChats = false

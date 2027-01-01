@@ -43,6 +43,12 @@ final class InputManager {
         chatStore.onOutgoingMessageConfirmed = { [sendAnimator] outgoingID, message in
             sendAnimator.confirm(outgoingID, as: message)
         }
+        chatStore.onDiscardComposers = { [weak self] chatID in
+            guard let self else { return }
+            for target in composers.keys where chatID == nil || target.chatID == chatID {
+                composers.removeValue(forKey: target)?.discard()
+            }
+        }
         // Leaving a chat ends its replies and edits, so none waits, dimming
         // the timeline, for its return.
         chatStore.onChatClosed = { [weak self] chatID in
@@ -60,7 +66,9 @@ final class InputManager {
 
     func composer(for target: ComposerTarget) -> Composer {
         if let composer = composers[target] { return composer }
-        let composer = Composer(target: target)
+        let composer = Composer(target: target) { [weak chatStore] hasDraft in
+            chatStore?.setDraft(hasDraft, for: target)
+        }
         composers[target] = composer
         return composer
     }
@@ -71,12 +79,11 @@ final class InputManager {
         composers.values.contains(where: \.isFocused)
     }
 
-    /// The chat composer's unsent draft, for the chat list, or nil when it
-    /// has none or is editing a sent message. Creates the composer, so a draft
-    /// typed after a row first reads this still updates that row.
+    /// Prefer the main draft, then the most recently started thread reply.
     func draftPreview(forChatID chatID: String) -> ChatDraftPreview? {
-        let composer = composer(for: ComposerTarget(chatID: chatID))
-        guard !composer.isEditing else { return nil }
+        guard let targets = chatStore.draftChats[chatID]?.targets,
+              let target = targets.first(where: { !$0.isThread }) ?? targets.first,
+              let composer = composers[target] else { return nil }
         let text = composer.text.trimmed
         let attachments = composer.pendingAttachments
         // Mixed kinds share a paperclip, as a sent message's preview does.
@@ -84,7 +91,7 @@ final class InputManager {
             attachments.allSatisfy { $0.previewSymbol == first.previewSymbol } ? first.previewSymbol : "paperclip"
         }
         guard !text.isEmpty || symbol != nil else { return nil }
-        return ChatDraftPreview(text: text, symbol: symbol)
+        return ChatDraftPreview(text: text, symbol: symbol, isThread: target.isThread)
     }
 
     /// Appends a reply that failed to send from a notification to that chat's

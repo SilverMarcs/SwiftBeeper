@@ -7,7 +7,7 @@ struct ChatRowDraftText: View {
     let draft: ChatDraftPreview
 
     var body: some View {
-        let label = Text("Draft: ").bold()
+        let label = (draft.isThread ? Text("Thread draft: ") : Text("Draft: ")).bold()
         let symbol = draft.symbol.map { Text("\(Image(systemName: $0)) ") } ?? Text(verbatim: "")
         Text("\(label)\(symbol)\(draft.text.previewAttributed)")
     }
