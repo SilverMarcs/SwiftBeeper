@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftDictationUI
 import SwiftMediaViewer
 
 struct SettingsView: View {
@@ -34,7 +35,7 @@ struct SettingsView: View {
                     }
                 }
 
-                DictationSettingsSection()
+                DictationSettingsSection(usage: "Enables dictation in the composer")
 
                 Section("Cache") {
                     Button {
@@ -64,7 +65,7 @@ struct SettingsView: View {
 
 #Preview {
     SettingsView()
-        .environment(DictationSettings())
+        .environment(DictationSettings(keyStore: RelayDictationKeyStore()))
         .environment(SessionStore())
         .environment(ChatStore())
         .environment(NotificationService())

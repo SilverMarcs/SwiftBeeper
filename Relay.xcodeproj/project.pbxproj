@@ -11,6 +11,7 @@
 		EA5DB29634D72B6B9B10F9FF /* ShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = DBB80B6C3C148CA8B4BF14BB /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4900F6EF78F8F5B2F3228ECA /* SwiftMediaViewer in Frameworks */ = {isa = PBXBuildFile; productRef = FA828B92661D73409A155297 /* SwiftMediaViewer */; };
 		5C1E7A90B3D84F62A1C07E41 /* SwiftMediaViewer in Frameworks */ = {isa = PBXBuildFile; productRef = 5C1E7A90B3D84F62A1C07E42 /* SwiftMediaViewer */; };
+		D1C7A7E00000000000000001 /* SwiftDictationUI in Frameworks */ = {isa = PBXBuildFile; productRef = D1C7A7E00000000000000002 /* SwiftDictationUI */; };
 		65E043351D7771289EF3323C /* SwiftOGG in Frameworks */ = {isa = PBXBuildFile; productRef = 7A21AB7F64A017C4E07D2E60 /* SwiftOGG */; };
 		83EED2CC0BBF097DADEFEA72 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A83D128B2CDFDD7CC54624BF /* Foundation.framework */; };
 		DF86C09A0A3F1D1EC466A44C /* NotificationService.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 11FC9977EF4CDE3788CA600F /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -164,6 +165,7 @@
 				1B64E10309BE47A0BC591001 /* RelayUpdates in Frameworks */,
 				4900F6EF78F8F5B2F3228ECA /* SwiftMediaViewer in Frameworks */,
 				65E043351D7771289EF3323C /* SwiftOGG in Frameworks */,
+				D1C7A7E00000000000000001 /* SwiftDictationUI in Frameworks */,
 				4DD85005884A7644A13BA51F /* RelayCore.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -252,6 +254,7 @@
 				1B64E10309BE47A0BC591003 /* RelayUpdates */,
 				FA828B92661D73409A155297 /* SwiftMediaViewer */,
 				7A21AB7F64A017C4E07D2E60 /* SwiftOGG */,
+				D1C7A7E00000000000000002 /* SwiftDictationUI */,
 			);
 			productName = Relay;
 			productReference = B2640FB004F58617990C7498 /* Relay.app */;
@@ -356,6 +359,7 @@
 				1B64E10309BE47A0BC591002 /* XCLocalSwiftPackageReference "RelayUpdates" */,
 				289DEDE04374286A5643DFAA /* XCRemoteSwiftPackageReference "SwiftMediaViewer" */,
 				8CFE8189734FF0D5110447B0 /* XCRemoteSwiftPackageReference "swift-ogg" */,
+				D1C7A7E00000000000000003 /* XCRemoteSwiftPackageReference "SwiftDictation" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 8108792C7BDAA099F962E116 /* Products */;
@@ -1044,6 +1048,14 @@
 				version = 0.0.3;
 			};
 		};
+		D1C7A7E00000000000000003 /* XCRemoteSwiftPackageReference "SwiftDictation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/SilverMarcs/SwiftDictation";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1066,6 +1078,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 289DEDE04374286A5643DFAA /* XCRemoteSwiftPackageReference "SwiftMediaViewer" */;
 			productName = SwiftMediaViewer;
+		};
+		D1C7A7E00000000000000002 /* SwiftDictationUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D1C7A7E00000000000000003 /* XCRemoteSwiftPackageReference "SwiftDictation" */;
+			productName = SwiftDictationUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

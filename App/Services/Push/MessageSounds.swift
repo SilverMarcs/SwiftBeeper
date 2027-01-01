@@ -1,8 +1,8 @@
 #if os(iOS)
 import AudioToolbox
-import AVFAudio
 import Foundation
 import OSLog
+import SwiftDictationUI
 
 /// Foreground conversation sounds. Background alerts remain owned by APNs.
 @MainActor
@@ -64,7 +64,7 @@ final class MessageSounds {
     private var canPlay: Bool {
         activeSince != nil
             // Keep conversation sounds out of the dictation recording.
-            && AVAudioSession.sharedInstance().category != .record
+            && DictationMicrophone.shared.owner == nil
     }
 
     private static func makeSound(named name: String) -> SystemSoundID? {

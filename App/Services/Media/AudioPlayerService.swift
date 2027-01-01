@@ -125,6 +125,11 @@ final class AudioPlayerService {
         updateNowPlayingInfo()
     }
 
+    func pause() {
+        guard isAudioPlaying else { return }
+        toggleAudioPlayback()
+    }
+
     func seek(to time: Double) {
         currentTime = time
         audioPlayer?.seek(to: CMTime(seconds: time, preferredTimescale: 600))

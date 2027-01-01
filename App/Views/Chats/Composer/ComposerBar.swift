@@ -1,4 +1,5 @@
 #if os(iOS)
+import SwiftDictationUI
 import SwiftUI
 
 /// The composer on iPhone and iPad, along the bottom edge above the keyboard,

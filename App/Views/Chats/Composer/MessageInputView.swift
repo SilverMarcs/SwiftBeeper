@@ -1,4 +1,5 @@
 #if os(macOS)
+import SwiftDictationUI
 import SwiftUI
 
 /// The inline composer on macOS (iPhone and iPad use `ComposerBar`). State

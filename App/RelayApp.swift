@@ -1,3 +1,4 @@
+import SwiftDictationUI
 import SwiftUI
 #if os(macOS)
 import RelayUpdates
@@ -15,8 +16,8 @@ struct RelayApp: App {
     @State private var chatStore: ChatStore
     @State private var inputManager: InputManager
     @State private var notificationService: NotificationService
-    @State private var dictationSettings = DictationSettings()
-    @State private var audioPlayerService = AudioPlayerService()
+    @State private var dictationSettings = DictationSettings(keyStore: RelayDictationKeyStore())
+    @State private var audioPlayerService: AudioPlayerService
 
     init() {
         URLProtocol.registerClass(MatrixURLProtocol.self)
@@ -30,6 +31,11 @@ struct RelayApp: App {
         let notificationService = NotificationService()
         let chatStore = ChatStore(realtimeService: RealtimeService(), notificationService: notificationService)
         let inputManager = InputManager(chatStore: chatStore)
+        let audioPlayerService = AudioPlayerService()
+        #if os(iOS)
+        // Dictation would record a playing voice message from the speaker.
+        DictationMicrophone.shared.willRecord = { audioPlayerService.pause() }
+        #endif
         AppDelegate.notificationService = notificationService
         AppDelegate.chatStore = chatStore
         AppDelegate.inputManager = inputManager
@@ -37,6 +43,7 @@ struct RelayApp: App {
         _notificationService = State(initialValue: notificationService)
         _chatStore = State(initialValue: chatStore)
         _inputManager = State(initialValue: inputManager)
+        _audioPlayerService = State(initialValue: audioPlayerService)
         Task { await chatStore.observeShareExtension() }
     }
 

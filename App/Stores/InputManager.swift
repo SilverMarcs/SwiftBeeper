@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import SwiftDictationUI
 import UniformTypeIdentifiers
 
 /// Drives every composer: one `Composer` per chat and thread, holding its
@@ -11,11 +12,11 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class InputManager {
-    let dictation = ComposerDictation()
+    let dictation = Dictation()
     private(set) var isSubmittingDictation = false
     /// The latest dictation haptic, played by the composer dictating.
     private(set) var dictationFeedback: DictationFeedback?
-    /// The composer the running dictation writes into.
+    /// The composer the running dictation, or a recording to retry, is for.
     private(set) var dictationTarget: ComposerTarget?
     let chatStore: ChatStore
     let sendAnimator = MessageSendAnimator()
@@ -47,6 +48,9 @@ final class InputManager {
             guard let self else { return }
             for target in composers.keys where chatID == nil || target.chatID == chatID {
                 composers.removeValue(forKey: target)?.discard()
+            }
+            if let dictationTarget, chatID == nil || dictationTarget.chatID == chatID {
+                dictation.cancel()
             }
         }
         // Leaving a chat ends its replies and edits, so none waits, dimming
@@ -104,21 +108,23 @@ final class InputManager {
 
     // MARK: - Dictation
 
+    /// Starts, finishes or retries dictation in `composer`.
     func toggleDictation(in composer: Composer, using settings: DictationSettings) {
-        guard !isSubmittingDictation, settings.isEnabled else { return }
-        // One dictation at a time, finished by the composer that started it.
-        if dictation.isActive {
-            guard dictationTarget == composer.target else { return }
-        } else {
+        guard !isSubmittingDictation, let service = settings.service else { return }
+        if dictationTarget != composer.target {
+            // One dictation at a time, finished by the composer that started it.
+            guard !dictation.isActive else { return }
+            // Another composer's recording to retry must not land in this one.
+            dictation.cancel()
+            dictationFeedback = nil
             dictationTarget = composer.target
         }
         let editingID = composer.editing?.id
-        dictation.toggle(provider: OpenAITranscriber(apiKey: settings.apiKey), feedback: { [weak self] kind in
-            self?.provideDictationFeedback(kind)
-        }) { [weak self, weak composer] text in
+        dictation.toggle(using: service) { [weak self] in
+            self?.provideDictationFeedback(.recordingStarted)
+        } deliver: { [weak self, weak composer] transcript in
             guard let composer, composer.editing?.id == editingID else { return }
-            let draft = composer.text
-            composer.text = draft + (draft.isEmpty || draft.last?.isWhitespace == true ? "" : " ") + text
+            composer.text = DictationInsertion.insert(transcript, into: composer.text)
             composer.requestDictationFocus()
             self?.provideDictationFeedback(.transcriptReady)
         }
@@ -131,10 +137,11 @@ final class InputManager {
         dictationFeedback = DictationFeedback(kind)
     }
 
-    /// Cancels dictation when it belongs to `composer`.
-    func cancelDictation(for composer: Composer) {
-        guard dictationTarget == composer.target else { return }
-        dictation.cancel()
+    /// Cancels dictation when it belongs to the composer for `target`. A
+    /// recording that already finished is kept there to retry.
+    func cancelDictation(for target: ComposerTarget) {
+        guard dictationTarget == target else { return }
+        dictation.cancel(keepingAudio: true)
     }
 
     func isDictating(in composer: Composer) -> Bool {
@@ -194,7 +201,6 @@ final class InputManager {
         if isDictating(in: composer) {
             let session = dictation.sessionID
             let composerMessageID = composer.activeMessage?.id
-            provideDictationFeedback(.send)
             isSubmittingDictation = true
             Task {
                 defer { isSubmittingDictation = false }
