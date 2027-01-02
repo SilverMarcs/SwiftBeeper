@@ -7,17 +7,19 @@ extension ChatStore {
 
     var displayedChats: [Chat] {
         guard !isSearchActive else { return searchResults ?? [] }
-        let pins = pinnedChats.sorted {
+        // Reorder only the sidebar, leaving the paging cursor in activity order.
+        let drafts = draftChats.values.sorted { $0.startedAt > $1.startedAt }.compactMap { entry -> Chat? in
+            guard let chat = entry.chat else { return nil }
+            let retained = selectedInboxFilter == .unread && entry.retainedInUnread && chat.isArchived != true
+            return retained || chatBelongsToCurrentFilter(chat) || isOpenUnreadListChat(chat) ? chat : nil
+        }
+        let draftIDs = Set(drafts.map(\.id))
+        let pins = pinnedChats.filter { !draftIDs.contains($0.id) }.sorted {
             let left = $0.pinOrder ?? 1, right = $1.pinOrder ?? 1
             return left == right ? $0.id < $1.id : left < right
         }
-        let pinnedIDs = Set(pins.map(\.id))
-        // Reorder only the sidebar, leaving the paging cursor in activity order.
-        let drafts = draftChats.values.compactMap(\.chat).filter {
-            !pinnedIDs.contains($0.id) && (chatBelongsToCurrentFilter($0) || isOpenUnreadListChat($0))
-        }.sorted(by: Self.moreRecent)
-        let promoted = pinnedIDs.union(drafts.map(\.id))
-        return pins + drafts + chats.filter { !promoted.contains($0.id) }
+        let promoted = draftIDs.union(pins.map(\.id))
+        return drafts + pins + chats.filter { !promoted.contains($0.id) }
     }
 
     nonisolated private static func moreRecent(_ lhs: Chat, _ rhs: Chat) -> Bool {
@@ -490,12 +492,29 @@ extension ChatStore {
         removeChatLocally(chatID)
     }
 
-    /// Reading the open chat keeps it in the Unread list until another chat
-    /// is selected, so the selection doesn't vanish mid-read. An open chat
-    /// that wasn't listed, as one kept across a filter change, isn't added.
+    /// Remember a departing draft before removing its read row. The open
+    /// row's identity survives clearing the draft, even outside the loaded page.
+    func updateUnreadDraftSelection(previousID: Chat.ID?) {
+        if selectedInboxFilter == .unread, let previousID,
+           let chat = draftChats[previousID]?.chat, isListedInUnread(chat) {
+            draftChats[previousID]?.retainedInUnread = true
+        }
+        openedUnreadDraftID = selectedChatID.flatMap { id in
+            guard selectedInboxFilter == .unread, !isSearchActive,
+                  let entry = draftChats[id], let chat = entry.chat,
+                  entry.retainedInUnread || chatBelongsToCurrentFilter(chat) else { return nil }
+            return id
+        }
+    }
+
+    /// Keep a read chat while open, but don't add unlisted selections.
     private func isOpenUnreadListChat(_ chat: Chat) -> Bool {
-        selectedInboxFilter == .unread && chat.id == selectedChatID && chat.isArchived != true
-            && (openedUnreadDraftID == chat.id || chats.contains { $0.id == chat.id } || pinnedChats.contains { $0.id == chat.id })
+        selectedInboxFilter == .unread && chat.id == selectedChatID && isListedInUnread(chat)
+    }
+
+    private func isListedInUnread(_ chat: Chat) -> Bool {
+        chat.isArchived != true && (openedUnreadDraftID == chat.id
+            || chats.contains { $0.id == chat.id } || pinnedChats.contains { $0.id == chat.id })
     }
 
     /// Mirrors the core's inbox and exact account filtering for chat events.
@@ -559,7 +578,10 @@ extension ChatStore {
     /// first. The rows still belong to the old filter, so paging waits for the
     /// new list (`lastLoadedFilterID`).
     func prepareForFilterChange() {
-        openedUnreadDraftID = nil
+        for (id, entry) in draftChats where entry.retainedInUnread {
+            draftChats[id]?.retainedInUnread = false
+        }
+        updateUnreadDraftSelection(previousID: nil)
         pinningChatIDs = []
         pinError = nil
         hasMoreChats = false

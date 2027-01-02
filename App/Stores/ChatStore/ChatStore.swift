@@ -29,11 +29,14 @@ final class ChatStore {
     /// Drafts belong to their parent chat in the sidebar. Keep its summary
     /// even when a search or a filter change takes it outside the loaded page.
     struct DraftChat {
+        let startedAt = ContinuousClock.now
+        // A draft opened in Unread stays listed after reading and switching chats.
+        var retainedInUnread = false
         var chat: Chat?
         var targets: [ComposerTarget] = []
     }
     var draftChats: [Chat.ID: DraftChat] = [:]
-    /// A promoted draft can be in Unread without being in the loaded page.
+    /// An open draft outside the loaded page remains listed if cleared and retyped.
     @ObservationIgnored var openedUnreadDraftID: Chat.ID?
     var pinningChatIDs: Set<String> = []
     var mutingChatIDs: Set<String> = []
@@ -101,11 +104,7 @@ final class ChatStore {
         didSet {
             guard oldValue != selectedChatID else { return }
             selectedChat = selectedChatID.flatMap { chat(byID: $0) }
-            openedUnreadDraftID = selectedChatID.flatMap { id in
-                guard selectedFilter == .inbox(.unread), !isSearchActive,
-                      let chat = draftChats[id]?.chat, chatBelongsToCurrentFilter(chat) else { return nil }
-                return id
-            }
+            updateUnreadDraftSelection(previousID: oldValue)
             if let oldValue {
                 removeChatIfFilteredOut(oldValue)
                 onChatClosed?(oldValue)
